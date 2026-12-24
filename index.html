@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=1">
+<link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -23,19 +23,14 @@
   <div id="status" class="status" data-s="connecting">Starting…</div>
 </div></header>
 
-<main id="gate" class="wrap gate">
-  <section class="card">
-    <h1 id="gateTitle">Sign in</h1>
-    <p id="gateText" class="lead">Log every set. See every PR.</p>
-    <button id="googleBtn" class="primary" type="button" hidden>Sign in with Google</button>
-    <button id="gateSignOut" class="link" type="button" hidden>Use a different Google account</button>
-  </section>
-</main>
-
-<main id="app" class="wrap" hidden>
+<main id="app" class="wrap">
   <!-- TRAIN -->
   <section id="view-train" class="view">
     <div id="startPane">
+      <div id="backupNag" class="card nag" hidden>
+        <div><b>Back up your workouts</b><div class="muted small">They’re saved only on this phone. A backup file protects them if the phone is lost or Safari is cleared.</div></div>
+        <button id="backupNow" class="primary sm" type="button">Back up</button>
+      </div>
       <div class="tiles" id="weekTiles"></div>
       <button id="startEmpty" class="primary big" type="button">Start empty workout</button>
       <h2>Templates</h2>
@@ -96,9 +91,13 @@
       <label>Default rest timer (seconds)<input id="restIn" inputmode="numeric" class="short"></label>
       <h2>My custom exercises</h2>
       <div id="customList" class="chips"></div>
-      <p class="muted small" id="who"></p>
-      <button id="exportBtn" class="ghost" type="button">Download my data (JSON)</button>
-      <button id="signOutBtn" class="link" type="button">Sign out</button>
+      <h2>Backup</h2>
+      <p class="muted small">Your workouts are saved only on this device, with no account. Download a backup now and then, and keep it in Files or Google Drive. To move to a new phone, import that file there.</p>
+      <div class="row">
+        <button id="exportBtn" class="ghost" type="button">Download backup</button>
+        <button id="importBtn" class="ghost" type="button">Import backup</button>
+      </div>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
   </section>
 </main>
@@ -116,7 +115,7 @@
   <div class="rest-bar"><i id="restFill"></i></div>
 </div>
 
-<nav id="tabs" class="tabs" hidden>
+<nav id="tabs" class="tabs">
   <button data-tab="train" class="on" type="button">Train</button>
   <button data-tab="history" type="button">History</button>
   <button data-tab="progress" type="button">Progress</button>
@@ -144,6 +143,6 @@
 </dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=1"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

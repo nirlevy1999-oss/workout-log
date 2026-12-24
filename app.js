@@ -1,9 +1,3 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut }
-  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, setDoc, deleteDoc,
-  onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js";
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -21,9 +15,6 @@ const mmss = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(s
 const e1rm = (w, r) => (!w || !r) ? 0 : (r === 1 ? w : w * (1 + r / 30));
 function toast(msg, ms = 2600){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms); }
 function setStatus(s, text){ const el = $('#status'); el.dataset.s = s; el.textContent = text; }
-function refreshStatus(){ if (!user) return; navigator.onLine ? setStatus('ok', 'Synced') : setStatus('offline', 'Offline — saves locally'); }
-window.addEventListener('online', refreshStatus);
-window.addEventListener('offline', refreshStatus);
 
 /* ---------- exercise library ---------- */
 const LIB = {
@@ -43,82 +34,45 @@ function allExercises(){
 }
 const isBW = name => !!allExercises().find(e => e.name === name)?.bw;
 
-/* ---------- state ---------- */
-let fb = null, user = null, workouts = [], templates = [], draft = null, unsub = [];
+/* ---------- state + on-device storage ---------- */
+// Everything lives in this browser's localStorage: no account, no server.
+// Each person who opens the link gets their own separate, empty log.
+const DATA_KEY = 'wl_data_v1', DRAFT_KEY = 'wl_draft_v1';
+let workouts = [], templates = [], draft = null;
 let currentTab = 'train', pMetric = 'e1rm', openDetailId = null;
-const draftKey = () => `wl_draft_${user?.uid}`;
 const U = () => settings.unit || 'lb';
 const conv = (w, from) => (!from || from === U()) ? w : (from === 'kg' ? w * 2.20462 : w / 2.20462);
+const sortWorkouts = () => workouts.sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
 
-/* ---------- Firebase boot ---------- */
-if (!firebaseConfig){
-  $('#gateTitle').textContent = 'Setup not finished';
-  $('#gateText').textContent = 'The Firebase settings are missing in firebase-config.js.';
-  setStatus('error', 'Not set up');
-} else {
-  const app = initializeApp(firebaseConfig);
-  const auth = getAuth(app);
-  let db;
-  try{ db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})}); }
-  catch(e){ db = initializeFirestore(app, {}); }
-  fb = {app, auth, db};
-  getRedirectResult(auth).catch(showGateError);
-  onAuthStateChanged(auth, u => { user = u; stopListeners(); u ? startApp() : showSignIn(); });
+function loadData(){
+  try{
+    const d = JSON.parse(localStorage.getItem(DATA_KEY) || '{}');
+    workouts = Array.isArray(d.workouts) ? d.workouts : [];
+    templates = Array.isArray(d.templates) ? d.templates : [];
+    settings = {unit:'lb', rest:90, custom:[], ...(d.settings || {})};
+  }catch(e){ toast('Couldn’t read saved data'); }
+  try{ draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); }catch(e){ draft = null; }
+  sortWorkouts();
 }
-function gate(title, text, {google=false, other=false} = {}){
-  $('#app').hidden = true; $('#tabs').hidden = true; $('#rest').hidden = true; $('#gate').hidden = false;
-  $('#gateTitle').textContent = title; $('#gateText').textContent = text;
-  $('#googleBtn').hidden = !google; $('#gateSignOut').hidden = !other;
+function commit(){
+  try{ localStorage.setItem(DATA_KEY, JSON.stringify({workouts, templates, settings})); }
+  catch(e){ toast('Phone storage is full — download a backup in Settings', 5000); }
+  renderAll();
 }
-function showSignIn(){ setStatus('connecting', 'Signed out'); gate('Sign in', 'Log every set. See every PR. Your workouts sync to every device you sign in on.', {google:true}); }
-function showGateError(e){
-  if (!e) return;
-  const code = e.code || '';
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
-  toast(code === 'auth/unauthorized-domain' ? 'This web address isn’t allowed in Firebase (Authorized domains).' : 'Sign-in failed: ' + (code || e.message));
-}
-$('#googleBtn').addEventListener('click', async () => {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({prompt:'select_account'});
-  try{ await signInWithPopup(fb.auth, provider); }
-  catch(e){
-    if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment'){
-      try{ await signInWithRedirect(fb.auth, provider); }catch(e2){ showGateError(e2); }
-    } else showGateError(e);
-  }
-});
-$('#gateSignOut').addEventListener('click', () => signOut(fb.auth));
-$('#signOutBtn').addEventListener('click', () => { stopListeners(); signOut(fb.auth); });
+const putWorkout = rec => { workouts = workouts.filter(w => w.id !== rec.id); workouts.push(rec); sortWorkouts(); commit(); };
+const removeWorkout = id => { workouts = workouts.filter(w => w.id !== id); commit(); };
+const putTemplate = t => { templates = templates.filter(x => x.id !== t.id); templates.push(t); templates.sort((a, b) => a.name.localeCompare(b.name)); commit(); };
+const removeTemplate = id => { templates = templates.filter(t => t.id !== id); commit(); };
+function saveSettings(patch){ settings = {...settings, ...patch}; commit(); }
 
-function stopListeners(){ unsub.forEach(f => f()); unsub = []; }
-const col = name => collection(fb.db, 'users', user.uid, name);
-const settingsRef = () => doc(fb.db, 'users', user.uid, 'wlmeta', 'settings');
-
-function onDenied(e){
-  if (e.code === 'permission-denied'){
-    setStatus('error', 'No access');
-    gate('No access', `Signed in as ${user.email}, but this account can’t save here. Sign in with your own account.`, {other:true});
-  } else { setStatus('offline', 'Connection problem'); toast('Sync problem: ' + (e.code || e.message)); }
-}
 function startApp(){
-  $('#gate').hidden = true; $('#app').hidden = false; $('#tabs').hidden = false;
-  refreshStatus();
-  $('#who').textContent = `Signed in as ${user.email}`;
-  try{ draft = JSON.parse(localStorage.getItem(draftKey()) || 'null'); }catch(e){ draft = null; }
-  unsub.push(onSnapshot(query(col('workouts'), orderBy('date', 'desc')), s => {
-    workouts = s.docs.map(d => ({id: d.id, ...d.data()}))
-      .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
-    renderAll();
-  }, onDenied));
-  unsub.push(onSnapshot(query(col('templates'), orderBy('name')), s => { templates = s.docs.map(d => ({id: d.id, ...d.data()})); renderTrain(); }, onDenied));
-  unsub.push(onSnapshot(settingsRef(), s => { settings = {unit:'lb', rest:90, custom:[], ...(s.data() || {})}; renderAll(); }, onDenied));
+  loadData();
+  setStatus('ok', 'Saved on this phone');
+  // Ask the browser not to clear our storage when space runs low.
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   renderAll();
 }
-async function saveSettings(patch){
-  settings = {...settings, ...patch};
-  renderAll();
-  try{ await setDoc(settingsRef(), settings); }catch(e){ onDenied(e); }
-}
+window.addEventListener('storage', e => { if (e.key === DATA_KEY) { loadData(); renderAll(); } });
 
 /* ---------- tabs ---------- */
 $('#tabs').addEventListener('click', e => {
@@ -130,7 +84,6 @@ $('#tabs').addEventListener('click', e => {
   renderAll();
 });
 function renderAll(){
-  if (!user) return;
   renderTrain();
   if (currentTab === 'history') renderHistory();
   if (currentTab === 'progress') renderProgress();
@@ -156,6 +109,8 @@ const setLabel = (s, bw) => bw && !s.w ? `${s.r} reps` : `${fmtN(s.w)}×${s.r}`;
 function renderTrain(){
   $('#startPane').hidden = !!draft; $('#sessionPane').hidden = !draft;
   if (draft) { renderSession(); return; }
+  const stale = workouts.length >= 3 && Date.now() - (settings.lastBackup || 0) > 14 * 864e5;
+  $('#backupNag').hidden = !stale;
   const ws = weekStart().getTime();
   const thisWeek = workouts.filter(w => parseDay(w.date).getTime() >= ws);
   $('#weekTiles').innerHTML = [
@@ -178,7 +133,7 @@ $('#startPane').addEventListener('click', async e => {
   const t = e.target.closest('[data-tpl]'), d = e.target.closest('[data-deltpl]'), r = e.target.closest('[data-repeat]');
   if (d){
     const tpl = templates.find(x => x.id === d.dataset.deltpl);
-    if (tpl && confirm(`Delete template “${tpl.name}”?`)) { try{ await deleteDoc(doc(col('templates'), tpl.id)); }catch(err){ onDenied(err); } }
+    if (tpl && confirm(`Delete template “${tpl.name}”?`)) removeTemplate(tpl.id);
   } else if (t){ const tpl = templates.find(x => x.id === t.dataset.tpl); if (tpl) startFrom(tpl.name, tpl.exercises.map(e => e.name)); }
   else if (r){ const w = workouts.find(x => x.id === r.dataset.repeat); if (w) startFrom(w.name, w.exercises.map(e => e.name)); }
 });
@@ -197,7 +152,7 @@ function startFrom(name, exNames){
   persistDraft(); renderTrain(); window.scrollTo(0, 0);
   if (!exNames.length) openPicker();
 }
-function persistDraft(){ if (draft) localStorage.setItem(draftKey(), JSON.stringify(draft)); else localStorage.removeItem(draftKey()); }
+function persistDraft(){ if (draft) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); else localStorage.removeItem(DRAFT_KEY); }
 
 /* ---------- TRAIN: session ---------- */
 function renderSession(){
@@ -284,7 +239,7 @@ $('#finishBtn').addEventListener('click', async () => {
     durationMin: draft.start ? Math.round((Date.now() - draft.start) / 60000) : (prev?.durationMin ?? null),
     createdAt: prev?.createdAt || Date.now(), updatedAt: Date.now()};
   const prs = findPRs(rec, id).map(p => `${p.name} ${p.label}`);
-  try{ setDoc(doc(col('workouts'), id), rec).catch(onDenied); }catch(e){ onDenied(e); return; }
+  putWorkout({id, ...rec});
   draft = null; persistDraft(); stopRest(); renderTrain();
   toast(prs.length ? `Saved. New PR${prs.length > 1 ? 's' : ''}: ${prs.join(', ')} 🎉` : 'Workout saved 💪', prs.length ? 5000 : 2600);
 });
@@ -293,8 +248,7 @@ $('#saveTplBtn').addEventListener('click', async () => {
   const name = prompt('Template name', draft.name); if (!name) return;
   const existing = templates.find(t => t.name.toLowerCase() === name.trim().toLowerCase());
   if (existing && !confirm(`Replace template “${existing.name}”?`)) return;
-  try{ await setDoc(doc(col('templates'), existing?.id || uid8()), {name: name.trim(), exercises: draft.exercises.map(e => ({name: e.name}))}); toast('Template saved'); }
-  catch(e){ onDenied(e); }
+  putTemplate({id: existing?.id || uid8(), name: name.trim(), exercises: draft.exercises.map(e => ({name: e.name}))}); toast('Template saved');
 });
 
 /* PRs: best estimated 1RM (or best reps for bodyweight) versus every earlier workout */
@@ -420,7 +374,7 @@ $('#dDelete').addEventListener('click', async () => {
   const w = workouts.find(x => x.id === openDetailId); if (!w) return;
   if (!confirm(`Delete “${w.name}” from ${fmtDay(w.date)}? This can’t be undone.`)) return;
   $('#detail').close();
-  try{ await deleteDoc(doc(col('workouts'), w.id)); toast('Deleted'); }catch(e){ onDenied(e); }
+  removeWorkout(w.id); toast('Deleted');
 });
 function goTab(t){ document.querySelector(`#tabs button[data-tab=${t}]`).click(); }
 
@@ -545,8 +499,27 @@ $('#customList').addEventListener('click', e => {
   const c = settings.custom[+b.dataset.rmc];
   if (confirm(`Remove “${c.name}” from your list? Past workouts keep it.`)) saveSettings({custom: settings.custom.filter((_, i) => i !== +b.dataset.rmc)});
 });
-$('#exportBtn').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify({exportedAt: new Date().toISOString(), settings, templates, workouts}, null, 2)], {type: 'application/json'});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `workouts-${todayStr()}.json`; a.click();
+function downloadBackup(){
+  const blob = new Blob([JSON.stringify({app: 'workout-log', exportedAt: new Date().toISOString(), settings, templates, workouts}, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `workouts-backup-${todayStr()}.json`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  saveSettings({lastBackup: Date.now()});
+  toast('Backup downloaded — keep it in Files / Drive');
+}
+$('#exportBtn').addEventListener('click', downloadBackup);
+$('#backupNow').addEventListener('click', downloadBackup);
+$('#importBtn').addEventListener('click', () => $('#importFile').click());
+$('#importFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  let d; try{ d = JSON.parse(await f.text()); }catch(err){ toast('That file isn’t a workout backup'); return; }
+  if (!Array.isArray(d.workouts)){ toast('That file isn’t a workout backup'); return; }
+  const have = new Set(workouts.map(w => w.id));
+  const add = d.workouts.filter(w => w && w.id && w.date && Array.isArray(w.exercises) && !have.has(w.id));
+  if (!confirm(`Add ${add.length} workout${add.length === 1 ? '' : 's'} from this backup? Workouts already here stay as they are.`)) return;
+  workouts.push(...add); sortWorkouts();
+  const tn = new Set(templates.map(t => t.id)); templates.push(...(d.templates || []).filter(t => t && t.id && !tn.has(t.id)));
+  const cn = new Set((settings.custom || []).map(c => c.name)); settings.custom = [...(settings.custom || []), ...((d.settings?.custom) || []).filter(c => c && !cn.has(c.name))];
+  commit(); toast(`Imported ${add.length} workout${add.length === 1 ? '' : 's'}`);
 });
+
+startApp();
