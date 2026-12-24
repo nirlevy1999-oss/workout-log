@@ -15,26 +15,30 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 <header class="top"><div class="wrap">
   <div class="brand"><span class="mark" aria-hidden="true"></span>WORKOUT LOG</div>
-  <div id="status" class="status" data-s="connecting">Starting…</div>
+  <div class="top-r">
+    <button id="swBtn" class="sw-btn" type="button" aria-label="Stopwatch">⏱<span id="swBtnTime" class="mono"></span></button>
+    <button id="status" class="status" data-s="ok" type="button">On this phone</button>
+  </div>
 </div></header>
+<div id="upBar" class="upbar" hidden><div class="wrap"><span id="upText"></span></div><i id="upFill"></i></div>
 
 <main id="app" class="wrap">
   <!-- TRAIN -->
   <section id="view-train" class="view">
     <div id="startPane">
       <div id="backupNag" class="card nag" hidden>
-        <div><b>Back up your workouts</b><div class="muted small">They’re saved only on this phone. A backup file protects them if the phone is lost or Safari is cleared.</div></div>
+        <div><b>Back up your workouts</b><div class="muted small">They’re only on this phone. Connect Google Drive in Settings, or download a backup file.</div></div>
         <button id="backupNow" class="primary sm" type="button">Back up</button>
       </div>
       <div class="tiles" id="weekTiles"></div>
       <button id="startEmpty" class="primary big" type="button">Start empty workout</button>
-      <h2>Templates</h2>
-      <div id="tplList" class="list"></div>
+      <h2>Start a plan</h2>
+      <div id="planQuick" class="list"></div>
       <h2>Repeat a recent workout</h2>
       <div id="recentList" class="list"></div>
     </div>
@@ -53,17 +57,34 @@
       <div class="session-actions">
         <button id="finishBtn" class="primary big" type="button">Finish &amp; save</button>
         <div class="row">
-          <button id="saveTplBtn" class="ghost" type="button">Save as template</button>
+          <button id="saveTplBtn" class="ghost" type="button">Save as plan</button>
           <button id="discardBtn" class="danger-ghost" type="button">Discard</button>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- HISTORY -->
-  <section id="view-history" class="view" hidden>
-    <div id="histList"></div>
+  <!-- PLANS -->
+  <section id="view-plans" class="view" hidden>
+    <div id="plansListPane">
+      <button id="newPlanBtn" class="primary big" type="button">+ New plan</button>
+      <div id="plansList" class="list" style="margin-top:14px"></div>
+    </div>
+    <div id="planEditPane" hidden>
+      <div class="row-h" style="margin-bottom:8px"><button id="peBack" class="link" type="button">‹ Plans</button><button id="peDelete" class="link danger-link" type="button">Delete plan</button></div>
+      <input id="peName" class="title-in" placeholder="Plan name, e.g. Push day" autocomplete="off" aria-label="Plan name">
+      <p class="muted small">Targets are filled in when you start the plan. Leave weight empty to use what you lifted last time.</p>
+      <div id="peList"></div>
+      <button id="peAdd" class="ghost big" type="button">+ Add exercise</button>
+      <div class="session-actions">
+        <button id="peSave" class="primary big" type="button">Save plan</button>
+        <button id="peStart" class="ghost big" type="button">Save &amp; start now</button>
+      </div>
+    </div>
   </section>
+
+  <!-- HISTORY -->
+  <section id="view-history" class="view" hidden><div id="histList"></div></section>
 
   <!-- PROGRESS -->
   <section id="view-progress" class="view" hidden>
@@ -77,22 +98,70 @@
       <div id="pChart" class="chart"></div>
       <div id="pTable" hidden></div>
     </div>
-    <div class="card">
-      <h2>Rep PRs</h2>
-      <div id="pPRs"></div>
+    <div class="card"><h2>Rep PRs</h2><div id="pPRs"></div></div>
+    <div class="card" id="pVidsCard" hidden><h2>Form videos</h2><div id="pVids"></div></div>
+  </section>
+
+  <!-- MEDIA -->
+  <section id="view-media" class="view" hidden>
+    <div class="seg full" id="mSeg" role="group" aria-label="Media type">
+      <button data-seg="body" class="on" type="button">Body photos</button>
+      <button data-seg="form" type="button">Form videos</button>
     </div>
+    <p id="mDriveNote" class="muted small note-box" hidden></p>
+    <div id="mBodyPane">
+      <div class="row"><button id="mAddPhoto" class="primary" type="button" style="flex:1">+ Add photo</button><button id="mCompare" class="ghost" type="button">Compare</button></div>
+      <p id="mSelHint" class="muted small" hidden>Tap two photos to compare them side by side.</p>
+      <div id="mBody"></div>
+    </div>
+    <div id="mFormPane" hidden>
+      <button id="mAddVideo" class="primary big" type="button">+ Record form video</button>
+      <div id="mForm"></div>
+    </div>
+  </section>
+
+  <!-- EXERCISES -->
+  <section id="view-exercises" class="view" hidden>
+    <div class="row"><input id="exSearch" placeholder="Search exercises…" autocomplete="off" aria-label="Search exercises" style="flex:1"><button id="exNew" class="primary" type="button">+ New</button></div>
+    <div id="exLib"></div>
+  </section>
+
+  <!-- NOTE PAGES (user-made tabs) -->
+  <section id="view-note" class="view" hidden>
+    <div class="row-h"><input id="noteTitle" class="title-in" placeholder="Page name" maxlength="16" aria-label="Page name"><span id="noteSaved" class="muted small"></span></div>
+    <textarea id="noteBody" class="note-body" aria-label="Page text"></textarea>
   </section>
 
   <!-- SETTINGS -->
   <section id="view-settings" class="view" hidden>
     <div class="card">
-      <h2>Settings</h2>
+      <h2>Google Drive</h2>
+      <p id="drvText" class="muted small"></p>
+      <div class="row">
+        <button id="drvConnect" class="primary" type="button">Connect Google Drive</button>
+        <button id="drvSync" class="ghost" type="button">Sync now</button>
+        <a id="drvOpen" class="ghost btn-link" target="_blank" rel="noopener">Open folder</a>
+      </div>
+      <button id="drvOff" class="link" type="button">Disconnect</button>
+    </div>
+    <div class="card">
+      <h2>Training</h2>
       <fieldset><legend>Units</legend><div class="seg" id="unitSeg"></div></fieldset>
-      <label>Default rest timer (seconds)<input id="restIn" inputmode="numeric" class="short"></label>
-      <h2>My custom exercises</h2>
-      <div id="customList" class="chips"></div>
-      <h2>Backup</h2>
-      <p class="muted small">Your workouts are saved only on this device, with no account. Download a backup now and then, and keep it in Files or Google Drive. To move to a new phone, import that file there.</p>
+      <label>Between-sets target (seconds), beeps when reached<input id="restIn" inputmode="numeric" class="short"></label>
+      <button id="openLib" class="ghost" type="button">Edit exercise library</button>
+    </div>
+    <div class="card" id="tabsCard">
+      <h2>Tabs</h2>
+      <p class="muted small">Rename, reorder or hide tabs. Tip: long-press the tab bar to jump here.</p>
+      <div id="tabEdit"></div>
+      <div class="row" style="margin-top:12px">
+        <button id="addNoteTab" class="ghost" type="button">+ Add note page</button>
+        <button id="resetTabs" class="link" type="button">Reset tabs</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Backup file</h2>
+      <p class="muted small">A copy of your workouts, plans and notes (not the photos/videos). Import merges it in, nothing gets deleted.</p>
       <div class="row">
         <button id="exportBtn" class="ghost" type="button">Download backup</button>
         <button id="importBtn" class="ghost" type="button">Import backup</button>
@@ -102,36 +171,24 @@
   </section>
 </main>
 
-<!-- rest timer -->
-<div id="rest" class="rest" hidden>
-  <div class="rest-in">
-    <div><div class="muted small">Rest</div><div id="restClock" class="mono rest-clock">1:30</div></div>
-    <div class="row">
-      <button id="restMinus" class="ghost sm" type="button">−15</button>
-      <button id="restPlus" class="ghost sm" type="button">+15</button>
-      <button id="restSkip" class="primary sm" type="button">Skip</button>
-    </div>
+<!-- between-sets timer -->
+<div id="gap" class="gap" hidden>
+  <div class="gap-in">
+    <div><div class="muted small">Since last set · <span id="gapTarget"></span></div><div id="gapClock" class="mono gap-clock">0:00</div></div>
+    <div class="row"><button id="gapReset" class="ghost sm" type="button">Restart</button><button id="gapClose" class="ghost sm" type="button" aria-label="Hide timer">✕</button></div>
   </div>
-  <div class="rest-bar"><i id="restFill"></i></div>
+  <div class="gap-bar"><i id="gapFill"></i></div>
 </div>
 
-<nav id="tabs" class="tabs">
-  <button data-tab="train" class="on" type="button">Train</button>
-  <button data-tab="history" type="button">History</button>
-  <button data-tab="progress" type="button">Progress</button>
-  <button data-tab="settings" type="button">Settings</button>
-</nav>
+<nav id="tabs" class="tabs"></nav>
+<input type="file" id="mediaFile" hidden>
 
-<!-- exercise picker -->
 <dialog id="picker" class="sheet">
-  <div class="sheet-head">
-    <input id="pickSearch" placeholder="Search exercises…" autocomplete="off" aria-label="Search exercises">
-    <button id="pickClose" class="link" type="button">Close</button>
-  </div>
+  <div class="sheet-head"><h2 id="pickTitle">Choose exercise</h2><button id="pickClose" class="link" type="button">Close</button></div>
+  <input id="pickSearch" placeholder="Search or type a new exercise…" autocomplete="off" aria-label="Search exercises">
   <div id="pickList" class="pick-list"></div>
 </dialog>
 
-<!-- workout detail -->
 <dialog id="detail" class="sheet">
   <div class="sheet-head"><h2 id="dTitle">Workout</h2><button id="dClose" class="link" type="button">Close</button></div>
   <div id="dBody"></div>
@@ -142,7 +199,42 @@
   </div>
 </dialog>
 
+<dialog id="sw" class="sheet">
+  <div class="sheet-head"><h2>Stopwatch</h2><button id="swClose" class="link" type="button">Close</button></div>
+  <div id="swClock" class="mono sw-clock">0:00.00</div>
+  <div class="sw-btns">
+    <button id="swReset" class="ghost" type="button">Reset</button>
+    <button id="swLap" class="ghost" type="button">Lap</button>
+    <button id="swStart" class="primary" type="button">Start</button>
+  </div>
+  <table class="tbl"><tbody id="swLaps"></tbody></table>
+</dialog>
+
+<dialog id="exEdit" class="sheet">
+  <div class="sheet-head"><h2 id="xeTitle">Edit exercise</h2><button id="xeClose" class="link" type="button">Close</button></div>
+  <label>Name<input id="xeName" autocomplete="off"></label>
+  <label>Muscle group<select id="xeGroup"></select></label>
+  <label class="check"><input type="checkbox" id="xeBW"> Bodyweight (track reps, extra weight optional)</label>
+  <label>Notes / form cues (shown during workouts)<textarea id="xeNotes" rows="3" placeholder="e.g. elbows 45°, pause at bottom"></textarea></label>
+  <div class="row detail-actions"><button id="xeSave" class="primary" type="button">Save</button><button id="xeDelete" class="danger-ghost" type="button">Remove</button></div>
+</dialog>
+
+<dialog id="mv" class="sheet">
+  <div class="sheet-head"><h2 id="mvTitle">Photo</h2><button id="mvClose" class="link" type="button">Close</button></div>
+  <div id="mvStage" class="mv-stage"></div>
+  <label>Date<input type="date" id="mvDate"></label>
+  <div id="mvExRow" class="mv-ex">Exercise: <button id="mvEx" class="link" type="button"></button></div>
+  <label>Caption<input id="mvCaption" placeholder="e.g. 180 lb, morning" autocomplete="off"></label>
+  <button id="mvWorkout" class="link" type="button">Open the workout ›</button>
+  <div class="row detail-actions"><button id="mvSave" class="primary" type="button">Save</button><button id="mvDelete" class="danger-ghost" type="button">Delete</button></div>
+</dialog>
+
+<dialog id="cmp" class="sheet wide">
+  <div class="sheet-head"><h2 id="cmpTitle">Compare</h2><button id="cmpClose" class="link" type="button">Close</button></div>
+  <div id="cmpStage" class="cmp-stage"></div>
+</dialog>
+
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>
