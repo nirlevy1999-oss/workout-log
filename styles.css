@@ -268,3 +268,23 @@ body.welcome-on .tabs,body.welcome-on .top{visibility:hidden}
 .ex:not(.closed){border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .ex-body{margin-top:2px}
 .ex{scroll-margin-top:76px}
+
+/* superset = one card, one ✓ per round */
+.ex.ss-card{border-left:3px solid var(--accent)}
+.ss-plus{color:var(--accent);font-weight:800}
+.ss-ex{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:8px 0;border-top:1px dashed var(--line)}
+.ss-ex-name{font-weight:700;font-size:14px}
+.ss-rounds{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
+.ss-head,.ss-round{display:grid;grid-template-columns:22px 1fr 44px;gap:6px;align-items:center}
+.ss-head{grid-template-columns:22px minmax(0,1fr) 64px 64px 44px;font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em;text-align:center;padding:2px 0 4px}
+.ss-round{padding:6px 0;border-top:1px solid var(--line)}
+.ss-round:first-of-type{border-top:0}
+.ss-n{font-family:var(--mono);color:var(--muted);text-align:center}
+.ss-lines{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ss-line{display:grid;grid-template-columns:minmax(0,1fr) 64px 64px;gap:6px;align-items:center}
+.ss-line input{text-align:center;padding:9px 2px;font-family:var(--mono);font-weight:700;width:100%}
+.ss-lbl{font-size:12px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.ss-lbl small{display:block;color:var(--muted);font-weight:500;font-size:11px}
+.ss-none{text-align:center;color:var(--muted)}
+.ss-round .chk{height:auto;align-self:stretch;min-height:40px}
+.ss-round.done input{border-color:color-mix(in srgb,var(--good) 45%,var(--line));background:color-mix(in srgb,var(--good) 10%,var(--surface2))}

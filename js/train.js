@@ -69,7 +69,7 @@ export function startFrom(name, exercises, fromUnit){
 export function editWorkout(w){
   if (!guardDraft()) return;
   draft = {id: w.id, editing: true, name: w.name, date: w.date, start: null, notes: w.notes || '', unit: hub.U(),
-    exercises: w.exercises.map(ex => ({name: ex.name, closed: true, sets: ex.sets.map(s => ({w: s.w ? String(r1(hub.conv(s.w, w.unit))) : '', r: String(s.r), done: true}))}))};
+    exercises: w.exercises.map(ex => ({name: ex.name, closed: true, ...(ex.ss ? {ss: true} : {}), sets: ex.sets.map(s => ({w: s.w ? String(r1(hub.conv(s.w, w.unit))) : '', r: String(s.r), done: true}))}))};
   persistDraft(); hub.goTab('train'); renderTrain();
 }
 /* Superset group = the run of exercises chained with ⛓ around index i. */
@@ -98,28 +98,29 @@ function addToDraft(name){
 }
 
 /* ================= live session ================= */
-function renderSession(){
-  $('#sName').value = draft.name; $('#sDate').value = draft.date; $('#sNotes').value = draft.notes || '';
-  $('#finishBtn').textContent = draft.editing ? 'Save changes' : 'Finish & save';
-  tickClock();
-  const u = hub.U(), ssl = supersetLabels(draft.exercises);
-  $('#exList').innerHTML = draft.exercises.map((ex, ei) => {
-    const bw = modeOf(ex.name), last = lastFor(ex.name, draft.id), cue = exByName(ex.name)?.notes;
-    const lastTxt = last ? `Last (${fmtShort(last.w.date)}): ${last.sets.map(s => setLabel(s, bw)).join(', ')}` : 'First time — nice.';
-    const vids = live('media').filter(m => m.workoutId === draft.id && m.exercise === ex.name).length;
-    const nDone = ex.sets.filter(s => s.done).length, allDone = ex.sets.length > 0 && nDone === ex.sets.length;
-    const prog = allDone ? `<span class="ex-prog ok" aria-label="All sets done">✓</span>` : `<span class="ex-prog">${nDone}/${ex.sets.length}</span>`;
-    return `<div class="ex ${ex.closed ? 'closed' : ''} ${allDone ? 'all-done' : ''} ${ssl[ei] ? 'in-ss' : ''} ${ex.ss && ei < draft.exercises.length - 1 ? 'ss-link' : ''}" data-ei="${ei}">
-      ${ssl[ei] && ssl[ei] !== ssl[ei - 1] ? `<div class="ss-badge">Superset ${ssl[ei]}</div>` : ''}
+const progHtml = (nDone, n) => n > 0 && nDone === n ? `<span class="ex-prog ok" aria-label="All done">✓</span>` : `<span class="ex-prog">${nDone}/${n}</span>`;
+function lastText(name, bw){
+  const last = lastFor(name, draft.id);
+  return {last, txt: last ? `Last (${fmtShort(last.w.date)}): ${last.sets.map(s => setLabel(s, bw)).join(', ')}` : 'First time — nice.'};
+}
+function vidCount(name){ return live('media').filter(m => m.workoutId === draft.id && m.exercise === name).length; }
+function moveBtns(a, b, label){
+  const n = draft.exercises.length;
+  return `<button class="icon" data-act="up" type="button" aria-label="Move ${esc(label)} up" ${a ? '' : 'disabled'}>↑</button>
+          <button class="icon" data-act="down" type="button" aria-label="Move ${esc(label)} down" ${b < n - 1 ? '' : 'disabled'}>↓</button>`;
+}
+function renderSingle(ex, ei, u){
+  const bw = modeOf(ex.name), {last, txt} = lastText(ex.name, bw), cue = exByName(ex.name)?.notes, vids = vidCount(ex.name);
+  const nDone = ex.sets.filter(s => s.done).length, allDone = ex.sets.length > 0 && nDone === ex.sets.length;
+  return `<div class="ex ${ex.closed ? 'closed' : ''} ${allDone ? 'all-done' : ''}" data-ei="${ei}" data-a="${ei}" data-b="${ei}">
       <div class="ex-head"><button class="ex-toggle" data-act="toggle" type="button" aria-expanded="${!ex.closed}">
-          <span class="ex-chev" aria-hidden="true">${ex.closed ? '▸' : '▾'}</span><span class="ex-name">${esc(ex.name)}</span>${prog}</button>
-        ${ex.closed ? '' : `<div class="ex-menu">`}${ex.closed ? '' : `
+          <span class="ex-chev" aria-hidden="true">${ex.closed ? '▸' : '▾'}</span><span class="ex-name">${esc(ex.name)}</span>${progHtml(nDone, ex.sets.length)}</button>
+        ${ex.closed ? '' : `<div class="ex-menu">
           <button class="icon" data-act="video" type="button" aria-label="Record form video for ${esc(ex.name)}" title="Form video">🎥${vids ? `<sup>${vids}</sup>` : ''}</button>
-          <button class="icon" data-act="up" type="button" aria-label="Move ${esc(ex.name)} up" ${ei ? '' : 'disabled'}>↑</button>
-          <button class="icon" data-act="down" type="button" aria-label="Move ${esc(ex.name)} down" ${ei < draft.exercises.length - 1 ? '' : 'disabled'}>↓</button>
-          <button class="icon ${ex.ss ? 'on' : ''}" data-act="ss" type="button" aria-label="Superset ${esc(ex.name)} with the next exercise" aria-pressed="${!!ex.ss}" title="Superset with next" ${ei < draft.exercises.length - 1 ? '' : 'disabled'}>⛓</button>
+          ${moveBtns(ei, ei, ex.name)}
+          <button class="icon" data-act="ss" type="button" aria-label="Superset ${esc(ex.name)} with the next exercise" aria-pressed="false" title="Superset with next" ${ei < draft.exercises.length - 1 ? '' : 'disabled'}>⛓</button>
           <button class="icon" data-act="rmex" type="button" aria-label="Remove ${esc(ex.name)}">✕</button></div>`}</div>
-      ${ex.closed ? '' : `<div class="ex-body"><div class="ex-last">${esc(lastTxt)}</div>
+      ${ex.closed ? '' : `<div class="ex-body"><div class="ex-last">${esc(txt)}</div>
         ${cue ? `<div class="ex-cue">${esc(cue)}</div>` : ''}
       <table class="sets"><thead><tr><th>Set</th><th class="prev">Prev</th><th>${bw ? '+' + u : u}</th><th>${bw === 'timed' ? 'Sec' : 'Reps'}</th><th>Done</th></tr></thead><tbody>
       ${ex.sets.map((s, si) => `<tr class="${s.done ? 'done' : ''}" data-si="${si}">
@@ -130,7 +131,52 @@ function renderSession(){
       </tbody></table>
       <div class="set-btns"><button class="addset" data-act="addset" type="button">+ Set</button>
         ${ex.sets.length > 1 ? `<button class="addset narrow" data-act="rmset" type="button" aria-label="Remove last set">− Set</button>` : ''}</div></div>`}</div>`;
-  }).join('') || `<div class="empty" style="padding:20px 2px">No exercises yet.</div>`;
+}
+/* A superset is one card: each round row holds every exercise, with one ✓ for the whole round. */
+function renderGroup(a, b, label, u){
+  const xs = draft.exercises.slice(a, b + 1), closed = !!xs[0].closed;
+  const rounds = Math.max(...xs.map(ex => ex.sets.length));
+  const roundDone = si => xs.every(ex => !ex.sets[si] || ex.sets[si].done) && xs.some(ex => ex.sets[si]);
+  let nDone = 0; for (let si = 0; si < rounds; si++) if (roundDone(si)) nDone++;
+  const names = xs.map(ex => ex.name).join(' + ');
+  const unitTag = ex => { const bw = modeOf(ex.name); return (bw ? '+' : '') + u + (bw === 'timed' ? ' · sec' : ''); };
+  return `<div class="ex ss-card ${closed ? 'closed' : ''} ${rounds && nDone === rounds ? 'all-done' : ''}" data-ei="${a}" data-a="${a}" data-b="${b}">
+      <div class="ss-badge">Superset ${label}</div>
+      <div class="ex-head"><button class="ex-toggle" data-act="toggle" type="button" aria-expanded="${!closed}">
+          <span class="ex-chev" aria-hidden="true">${closed ? '▸' : '▾'}</span><span class="ex-name">${xs.map(ex => esc(ex.name)).join('<span class="ss-plus"> + </span>')}</span>${progHtml(nDone, rounds)}</button>
+        ${closed ? '' : `<div class="ex-menu">${moveBtns(a, b, names)}
+          <button class="icon on" data-act="unss" type="button" aria-label="Split ${esc(names)} back into separate exercises" aria-pressed="true" title="Split superset">⛓</button></div>`}</div>
+      ${closed ? '' : `<div class="ex-body">
+        ${xs.map((ex, k) => { const bw = modeOf(ex.name), cue = exByName(ex.name)?.notes, vids = vidCount(ex.name);
+          return `<div class="ss-ex" data-ei="${a + k}"><div style="min-width:0"><div class="ss-ex-name">${esc(ex.name)}</div>
+            <div class="ex-last">${esc(lastText(ex.name, bw).txt)}</div>${cue ? `<div class="ex-cue">${esc(cue)}</div>` : ''}</div>
+            <div class="ex-menu"><button class="icon" data-act="video" type="button" aria-label="Record form video for ${esc(ex.name)}" title="Form video">🎥${vids ? `<sup>${vids}</sup>` : ''}</button>
+            <button class="icon" data-act="rmex" type="button" aria-label="Remove ${esc(ex.name)}">✕</button></div></div>`; }).join('')}
+        <div class="ss-rounds">
+        <div class="ss-head"><span>Set</span><span></span><span>Weight</span><span>Reps</span><span>Done</span></div>
+        ${Array.from({length: rounds}, (_, si) => { const done = roundDone(si);
+          return `<div class="ss-round ${done ? 'done' : ''}" data-si="${si}"><div class="ss-n">${si + 1}</div>
+          <div class="ss-lines">${xs.map((ex, k) => { const s = ex.sets[si], bw = modeOf(ex.name);
+            return `<div class="ss-line" data-ei="${a + k}"><div class="ss-lbl">${esc(ex.name)}<small>${esc(unitTag(ex))}</small></div>
+              ${s ? `<input data-f="w" inputmode="decimal" value="${esc(s.w)}" placeholder="${bw ? '0' : '—'}" aria-label="${esc(ex.name)} set ${si + 1} weight">
+              <input data-f="r" inputmode="numeric" value="${esc(s.r)}" placeholder="—" aria-label="${esc(ex.name)} set ${si + 1} ${bw === 'timed' ? 'seconds' : 'reps'}">`
+              : `<span class="ss-none">—</span><span class="ss-none">—</span>`}</div>`; }).join('')}</div>
+          <button class="chk ${done ? 'on' : ''}" data-act="gdone" type="button" aria-pressed="${done}" aria-label="Round ${si + 1} done">✓</button></div>`; }).join('')}
+        </div>
+        <div class="set-btns"><button class="addset" data-act="gaddset" type="button">+ Set</button>
+          ${rounds > 1 ? `<button class="addset narrow" data-act="grmset" type="button" aria-label="Remove last set">− Set</button>` : ''}</div></div>`}</div>`;
+}
+function renderSession(){
+  $('#sName').value = draft.name; $('#sDate').value = draft.date; $('#sNotes').value = draft.notes || '';
+  $('#finishBtn').textContent = draft.editing ? 'Save changes' : 'Finish & save';
+  tickClock();
+  const u = hub.U(), ssl = supersetLabels(draft.exercises), xs = draft.exercises, out = [];
+  for (let i = 0; i < xs.length;){
+    const [a, b] = groupOf(i);
+    out.push(a < b ? renderGroup(a, b, ssl[a], u) : renderSingle(xs[i], i, u));
+    i = b + 1;
+  }
+  $('#exList').innerHTML = out.join('') || `<div class="empty" style="padding:20px 2px">No exercises yet.</div>`;
 }
 function tickClock(){ if (draft && !$('#sessionPane').hidden) $('#sClock').textContent = draft.start ? mmss((Date.now() - draft.start) / 1000) : 'editing'; }
 setInterval(tickClock, 1000);
@@ -143,21 +189,45 @@ $('#exList').addEventListener('input', e => {
   draft.exercises[+inp.closest('[data-ei]').dataset.ei].sets[+inp.closest('[data-si]').dataset.si][inp.dataset.f] = inp.value;
   persistDraft();
 });
+/* Move the block a..b (one exercise or a whole superset) past its neighbouring block. */
+function moveUnit(a, b, dir){
+  const xs = draft.exercises;
+  if (dir < 0 && a > 0){ const [pa] = groupOf(a - 1); xs.splice(pa, 0, ...xs.splice(a, b - a + 1)); }
+  if (dir > 0 && b < xs.length - 1){ const [, nb] = groupOf(b + 1); const blk = xs.splice(a, b - a + 1); xs.splice(a + (nb - b), 0, ...blk); }
+}
 $('#exList').addEventListener('click', e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
-  const ei = +b.closest('[data-ei]').dataset.ei, ex = draft.exercises[ei], act = b.dataset.act;
-  if (act === 'toggle'){ ex.closed = !ex.closed; }
+  const card = b.closest('.ex'), ga = +card.dataset.a, gb = +card.dataset.b, xs = draft.exercises;
+  const ei = +b.closest('[data-ei]').dataset.ei, ex = xs[ei], act = b.dataset.act;
+  if (act === 'toggle'){ const c = !xs[ga].closed; for (let k = ga; k <= gb; k++) xs[k].closed = c; }
   else if (act === 'done'){
     const si = +b.closest('[data-si]').dataset.si, s = ex.sets[si];
     if (!s.done && !num(s.r)){ toast(modeOf(ex.name) === 'timed' ? 'Enter seconds first' : 'Enter reps first'); b.closest('tr').querySelector('[data-f=r]').focus(); return; }
     s.done = !s.done;
     if (s.done){ startGap(); vibrate(15); if (autoAdvance(ei)){ persistDraft(); renderSession(); scrollToOpen(); return; } }
+  } else if (act === 'gdone'){
+    const si = +b.closest('[data-si]').dataset.si, sets = xs.slice(ga, gb + 1).map(x => x.sets[si]).filter(Boolean);
+    const allOn = sets.every(s => s.done);
+    if (!allOn){
+      const k = xs.slice(ga, gb + 1).findIndex(x => x.sets[si] && !num(x.sets[si].r));
+      if (k >= 0){ const x = xs[ga + k]; toast(`Enter ${modeOf(x.name) === 'timed' ? 'seconds' : 'reps'} for ${x.name} first`);
+        b.closest('.ss-round').querySelector(`[data-ei="${ga + k}"] [data-f=r]`)?.focus(); return; }
+    }
+    sets.forEach(s => { s.done = !allOn; });
+    if (!allOn){ startGap(); vibrate(15); if (autoAdvance(ga)){ persistDraft(); renderSession(); scrollToOpen(); return; } }
   } else if (act === 'addset'){ const p = ex.sets[ex.sets.length - 1]; ex.sets.push({w: p?.w || '', r: p?.r || '', done: false}); }
   else if (act === 'rmset') ex.sets.pop();
-  else if (act === 'rmex'){ if (ex.sets.some(s => s.done) && !confirm(`Remove ${ex.name} and its sets?`)) return; draft.exercises.splice(ei, 1); }
-  else if (act === 'up' && ei > 0) [draft.exercises[ei - 1], draft.exercises[ei]] = [draft.exercises[ei], draft.exercises[ei - 1]];
-  else if (act === 'down' && ei < draft.exercises.length - 1) [draft.exercises[ei + 1], draft.exercises[ei]] = [draft.exercises[ei], draft.exercises[ei + 1]];
-  else if (act === 'ss'){ ex.ss = !ex.ss; }
+  else if (act === 'gaddset'){ for (let k = ga; k <= gb; k++){ const p = xs[k].sets[xs[k].sets.length - 1]; xs[k].sets.push({w: p?.w || '', r: p?.r || '', done: false}); } }
+  else if (act === 'grmset'){ const n = Math.max(...xs.slice(ga, gb + 1).map(x => x.sets.length)); for (let k = ga; k <= gb; k++) if (xs[k].sets.length === n) xs[k].sets.pop(); }
+  else if (act === 'rmex'){
+    if (ex.sets.some(s => s.done) && !confirm(`Remove ${ex.name} and its sets?`)) return;
+    if (ei === gb && ei > ga) xs[ei - 1].ss = false;   // last of a superset: the one before no longer chains onward
+    xs.splice(ei, 1);
+  }
+  else if (act === 'up') moveUnit(ga, gb, -1);
+  else if (act === 'down') moveUnit(ga, gb, 1);
+  else if (act === 'ss'){ ex.ss = true; const [na, nb] = groupOf(ei); for (let k = na; k <= nb; k++) xs[k].closed = false; }
+  else if (act === 'unss'){ for (let k = ga; k <= gb; k++){ xs[k].ss = false; xs[k].closed = false; } }
   else if (act === 'video'){ hub.captureMedia({kind: 'form', type: 'video', exercise: ex.name, workoutId: draft.id, date: draft.date}); return; }
   persistDraft(); renderSession();
 });
