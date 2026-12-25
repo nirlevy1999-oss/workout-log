@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -236,7 +236,27 @@
   <div id="cmpStage" class="cmp-stage"></div>
 </dialog>
 
+<!-- first-open welcome -->
+<section id="welcome" class="welcome" hidden aria-labelledby="wTitle">
+  <div class="welcome-in">
+    <div class="w-mark" aria-hidden="true"></div>
+    <h1 id="wTitle">Welcome to Workout Log</h1>
+    <p class="lead">Log every set, track your PRs, and keep progress photos and form videos, all in one place.</p>
+    <div class="w-choice">
+      <button id="wDrive" class="w-opt primary-opt" type="button">
+        <b>Save to Google Drive</b><span class="w-rec">Recommended</span>
+        <small>Workouts, photos and videos go to your own Drive. Takes no space on your phone, and nothing is lost if you change phones.</small>
+      </button>
+      <button id="wLocal" class="w-opt" type="button">
+        <b>Keep on this phone only</b>
+        <small>Nothing to connect. Download a backup now and then in Settings.</small>
+      </button>
+    </div>
+    <p class="muted small">You can change this any time in Settings. The app can only see files it creates in your Drive.</p>
+  </div>
+</section>
+
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script type="module" src="js/app.js?v=5"></script>
+<script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>

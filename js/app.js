@@ -232,6 +232,21 @@ $('#importFile').addEventListener('change', async e => {
 const origRenderTrain = train.renderTrain;
 RENDER.train = () => { origRenderTrain(); $('#backupNag').hidden = !stale(); };
 
+/* ================= first-open welcome ================= */
+const WELCOME_KEY = 'wl_welcomed';
+function showWelcome(){
+  $('#welcome').hidden = false; document.body.classList.add('welcome-on');
+  setTimeout(() => $('#wDrive').focus(), 50);
+}
+function closeWelcome(){ localStorage.setItem(WELCOME_KEY, '1'); $('#welcome').hidden = true; document.body.classList.remove('welcome-on'); }
+$('#wDrive').addEventListener('click', () => {
+  closeWelcome();
+  if (!drive.isConfigured()){ toast('Google Drive isn’t switched on in this app yet. Saving on this phone for now; connect later in Settings.', 6000); return; }
+  if (!navigator.onLine){ toast('You’re offline. Connect Drive later in Settings.', 4000); return; }
+  drive.authorize(false);
+});
+$('#wLocal').addEventListener('click', () => { closeWelcome(); toast('Saving on this phone. Connect Drive any time in Settings.', 3500); });
+
 /* ================= boot ================= */
 store.onChange(renderAll);
 window.addEventListener('online', () => { renderStatus(); syncNow(); });
@@ -243,9 +258,13 @@ if (!leaving){
   const saved = sessionStorage.getItem('wl_tab');
   currentTabId = (saved && db.tabs.list.some(t => t.id === saved)) ? saved : visibleTabs()[0].id;
   if (redirect?.ok){ currentTabId = db.tabs.list.find(t => t.type === 'settings').id; toast('Google Drive connected ✓'); }
+  else if (redirect?.error === 'access_denied') toast('Drive not connected. You can connect any time in Settings.', 4000);
   else if (redirect?.error && redirect.error !== 'interaction_required') toast('Google Drive: ' + redirect.error, 4000);
   if (seeded && !redirect) toast('Added your Push and Pull plans 💪', 4000);
   showTab(currentTabId);
   train.resumeGap();
+  // Shown once per device, and only after Drive is switched on (config.js has a client ID).
+  if (drive.isConfigured() && !localStorage.getItem(WELCOME_KEY) && !drive.isConnected() && !redirect) showWelcome();
+  if (redirect) localStorage.setItem(WELCOME_KEY, '1');
   syncNow();
 }
