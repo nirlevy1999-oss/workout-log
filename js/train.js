@@ -62,14 +62,35 @@ export function startFrom(name, exercises, fromUnit){
   draft = {id: uid(), editing: false, name: name || (h < 12 ? 'Morning workout' : h < 17 ? 'Afternoon workout' : 'Evening workout'),
     date: todayStr(), start: Date.now(), notes: '', unit: hub.U(), exercises: []};
   draft.exercises = exercises.map(e => entryFor(e, fromUnit || 'lb'));
+  draft.exercises.forEach((ex, i) => { ex.closed = i > 0; });
   persistDraft(); hub.goTab('train'); renderTrain(); window.scrollTo(0, 0);
   if (!exercises.length) openPicker(addToDraft, {title: 'Add exercise'});
 }
 export function editWorkout(w){
   if (!guardDraft()) return;
   draft = {id: w.id, editing: true, name: w.name, date: w.date, start: null, notes: w.notes || '', unit: hub.U(),
-    exercises: w.exercises.map(ex => ({name: ex.name, sets: ex.sets.map(s => ({w: s.w ? String(r1(hub.conv(s.w, w.unit))) : '', r: String(s.r), done: true}))}))};
+    exercises: w.exercises.map(ex => ({name: ex.name, closed: true, sets: ex.sets.map(s => ({w: s.w ? String(r1(hub.conv(s.w, w.unit))) : '', r: String(s.r), done: true}))}))};
   persistDraft(); hub.goTab('train'); renderTrain();
+}
+/* Superset group = the run of exercises chained with ⛓ around index i. */
+function groupOf(i){
+  const xs = draft.exercises; let a = i, b = i;
+  while (a > 0 && xs[a - 1].ss) a--;
+  while (b < xs.length - 1 && xs[b].ss) b++;
+  return [a, b];
+}
+const finished = ex => ex.sets.length > 0 && ex.sets.every(s => s.done);
+/* Last set of an exercise (or of its whole superset) ticked: fold it, open the next unfinished one. */
+function autoAdvance(i){
+  const [a, b] = groupOf(i), xs = draft.exercises;
+  for (let k = a; k <= b; k++) if (!finished(xs[k])) return false;
+  for (let k = a; k <= b; k++) xs[k].closed = true;
+  const n = xs.findIndex((ex, k) => k > b && !finished(ex));
+  if (n >= 0){ const [na, nb] = groupOf(n); for (let k = na; k <= nb; k++) xs[k].closed = false; }
+  return true;
+}
+function scrollToOpen(){
+  setTimeout(() => document.querySelector('#exList .ex:not(.closed)')?.scrollIntoView({behavior: 'smooth', block: 'start'}), 50);
 }
 function addToDraft(name){
   draft.exercises.push(entryFor({name}, hub.U())); persistDraft(); renderSession();
@@ -86,16 +107,20 @@ function renderSession(){
     const bw = modeOf(ex.name), last = lastFor(ex.name, draft.id), cue = exByName(ex.name)?.notes;
     const lastTxt = last ? `Last (${fmtShort(last.w.date)}): ${last.sets.map(s => setLabel(s, bw)).join(', ')}` : 'First time — nice.';
     const vids = live('media').filter(m => m.workoutId === draft.id && m.exercise === ex.name).length;
-    return `<div class="ex ${ssl[ei] ? 'in-ss' : ''} ${ex.ss && ei < draft.exercises.length - 1 ? 'ss-link' : ''}" data-ei="${ei}">
+    const nDone = ex.sets.filter(s => s.done).length, allDone = ex.sets.length > 0 && nDone === ex.sets.length;
+    const prog = allDone ? `<span class="ex-prog ok" aria-label="All sets done">✓</span>` : `<span class="ex-prog">${nDone}/${ex.sets.length}</span>`;
+    return `<div class="ex ${ex.closed ? 'closed' : ''} ${allDone ? 'all-done' : ''} ${ssl[ei] ? 'in-ss' : ''} ${ex.ss && ei < draft.exercises.length - 1 ? 'ss-link' : ''}" data-ei="${ei}">
       ${ssl[ei] && ssl[ei] !== ssl[ei - 1] ? `<div class="ss-badge">Superset ${ssl[ei]}</div>` : ''}
-      <div class="ex-head"><div style="min-width:0"><div class="ex-name">${esc(ex.name)}</div><div class="ex-last">${esc(lastTxt)}</div>
-        ${cue ? `<div class="ex-cue">${esc(cue)}</div>` : ''}</div>
-        <div class="ex-menu">
+      <div class="ex-head"><button class="ex-toggle" data-act="toggle" type="button" aria-expanded="${!ex.closed}">
+          <span class="ex-chev" aria-hidden="true">${ex.closed ? '▸' : '▾'}</span><span class="ex-name">${esc(ex.name)}</span>${prog}</button>
+        ${ex.closed ? '' : `<div class="ex-menu">`}${ex.closed ? '' : `
           <button class="icon" data-act="video" type="button" aria-label="Record form video for ${esc(ex.name)}" title="Form video">🎥${vids ? `<sup>${vids}</sup>` : ''}</button>
           <button class="icon" data-act="up" type="button" aria-label="Move ${esc(ex.name)} up" ${ei ? '' : 'disabled'}>↑</button>
           <button class="icon" data-act="down" type="button" aria-label="Move ${esc(ex.name)} down" ${ei < draft.exercises.length - 1 ? '' : 'disabled'}>↓</button>
           <button class="icon ${ex.ss ? 'on' : ''}" data-act="ss" type="button" aria-label="Superset ${esc(ex.name)} with the next exercise" aria-pressed="${!!ex.ss}" title="Superset with next" ${ei < draft.exercises.length - 1 ? '' : 'disabled'}>⛓</button>
-          <button class="icon" data-act="rmex" type="button" aria-label="Remove ${esc(ex.name)}">✕</button></div></div>
+          <button class="icon" data-act="rmex" type="button" aria-label="Remove ${esc(ex.name)}">✕</button></div>`}</div>
+      ${ex.closed ? '' : `<div class="ex-body"><div class="ex-last">${esc(lastTxt)}</div>
+        ${cue ? `<div class="ex-cue">${esc(cue)}</div>` : ''}
       <table class="sets"><thead><tr><th>Set</th><th class="prev">Prev</th><th>${bw ? '+' + u : u}</th><th>${bw === 'timed' ? 'Sec' : 'Reps'}</th><th>Done</th></tr></thead><tbody>
       ${ex.sets.map((s, si) => `<tr class="${s.done ? 'done' : ''}" data-si="${si}">
         <td>${si + 1}</td><td class="prev">${last?.sets[si] ? esc(setLabel(last.sets[si], bw)) : '—'}</td>
@@ -104,7 +129,7 @@ function renderSession(){
         <td><button class="chk ${s.done ? 'on' : ''}" data-act="done" type="button" aria-pressed="${s.done}" aria-label="Set ${si + 1} done">✓</button></td></tr>`).join('')}
       </tbody></table>
       <div class="set-btns"><button class="addset" data-act="addset" type="button">+ Set</button>
-        ${ex.sets.length > 1 ? `<button class="addset narrow" data-act="rmset" type="button" aria-label="Remove last set">− Set</button>` : ''}</div></div>`;
+        ${ex.sets.length > 1 ? `<button class="addset narrow" data-act="rmset" type="button" aria-label="Remove last set">− Set</button>` : ''}</div></div>`}</div>`;
   }).join('') || `<div class="empty" style="padding:20px 2px">No exercises yet.</div>`;
 }
 function tickClock(){ if (draft && !$('#sessionPane').hidden) $('#sClock').textContent = draft.start ? mmss((Date.now() - draft.start) / 1000) : 'editing'; }
@@ -121,11 +146,12 @@ $('#exList').addEventListener('input', e => {
 $('#exList').addEventListener('click', e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const ei = +b.closest('[data-ei]').dataset.ei, ex = draft.exercises[ei], act = b.dataset.act;
-  if (act === 'done'){
+  if (act === 'toggle'){ ex.closed = !ex.closed; }
+  else if (act === 'done'){
     const si = +b.closest('[data-si]').dataset.si, s = ex.sets[si];
-    if (!s.done && !num(s.r)){ toast(bw === 'timed' ? 'Enter seconds first' : 'Enter reps first'); b.closest('tr').querySelector('[data-f=r]').focus(); return; }
+    if (!s.done && !num(s.r)){ toast(modeOf(ex.name) === 'timed' ? 'Enter seconds first' : 'Enter reps first'); b.closest('tr').querySelector('[data-f=r]').focus(); return; }
     s.done = !s.done;
-    if (s.done){ startGap(); vibrate(15); }
+    if (s.done){ startGap(); vibrate(15); if (autoAdvance(ei)){ persistDraft(); renderSession(); scrollToOpen(); return; } }
   } else if (act === 'addset'){ const p = ex.sets[ex.sets.length - 1]; ex.sets.push({w: p?.w || '', r: p?.r || '', done: false}); }
   else if (act === 'rmset') ex.sets.pop();
   else if (act === 'rmex'){ if (ex.sets.some(s => s.done) && !confirm(`Remove ${ex.name} and its sets?`)) return; draft.exercises.splice(ei, 1); }

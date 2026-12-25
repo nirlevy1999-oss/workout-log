@@ -253,3 +253,18 @@ dialog.sheet.wide{width:min(900px,calc(100vw - 12px))}
 .w-opt:active{transform:scale(.99)}
 body.welcome-on{overflow:hidden}
 body.welcome-on .tabs,body.welcome-on .top{visibility:hidden}
+
+/* foldable exercise cards */
+.ex-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left;background:none;border:0;padding:4px 0;color:inherit;font:inherit;cursor:pointer;min-height:34px}
+.ex-toggle .ex-name{flex:0 1 auto;min-width:0}
+.ex-chev{color:var(--muted);font-size:14px;width:12px;flex:none}
+.ex-prog{flex:none;font-family:var(--mono);font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.ex-prog.ok{background:var(--good);border-color:var(--good);color:#0F1113;font-weight:800;font-size:14px;padding:1px 9px}
+.ex.closed{padding:10px 14px}
+.ex.closed .ex-head{align-items:center}
+.ex.closed .ex-name{font-size:16px}
+.ex.closed.all-done .ex-name{color:var(--muted)}
+.ex.closed.all-done{border-color:color-mix(in srgb,var(--good) 35%,var(--line))}
+.ex:not(.closed){border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.ex-body{margin-top:2px}
+.ex{scroll-margin-top:76px}
