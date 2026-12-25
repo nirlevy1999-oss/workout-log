@@ -1,7 +1,7 @@
 // History, Progress, Plans (builder) and Exercises (library editor) tabs.
 import { $, esc, uid, fmtDay, fmtShort, parseDay, r1, fmtN, e1rm, toast } from './util.js';
-import { db, live, get, put, del, workoutsSorted, exercisesSorted, isBW, exByName, renameExercise, save, GROUPS } from './store.js';
-import { doneSets, workoutSetCount, workoutVolume, setLabel, findPRs, exerciseSeries } from './stats.js';
+import { db, live, get, put, del, workoutsSorted, exercisesSorted, modeOf, exByName, renameExercise, save, GROUPS } from './store.js';
+import { doneSets, workoutSetCount, workoutVolume, setLabel, findPRs, exerciseSeries, supersetLabels } from './stats.js';
 import { startFrom, editWorkout, openPicker } from './train.js';
 import { hub } from './hub.js';
 
@@ -28,7 +28,7 @@ export function openDetail(id){
   const prSet = new Set(findPRs(w, w.id).map(p => p.name));
   $('#dTitle').textContent = w.name;
   $('#dBody').innerHTML = `<p class="muted small" style="margin:0 0 8px">${fmtDay(w.date)} · ${workoutSetCount(w)} sets · ${fmtN(Math.round(workoutVolume(w)))} ${hub.U()} volume${w.durationMin ? ` · ${w.durationMin} min` : ''}</p>` +
-    (w.exercises || []).map(ex => { const bw = isBW(ex.name); return `<div class="dex"><div class="n">${esc(ex.name)}${prSet.has(ex.name) ? '<span class="pr-badge">PR</span>' : ''}</div>
+    (w.exercises || []).map(ex => { const bw = modeOf(ex.name); return `<div class="dex"><div class="n">${esc(ex.name)}${prSet.has(ex.name) ? '<span class="pr-badge">PR</span>' : ''}</div>
       <div class="sl">${ex.sets.map(s => esc(setLabel({w: r1(hub.conv(s.w, w.unit)), r: s.r}, bw))).join(' &nbsp; ')}</div></div>`; }).join('') +
     (w.notes ? `<div class="dex"><div class="n">Notes</div><div class="muted" style="white-space:pre-wrap">${esc(w.notes)}</div></div>` : '') +
     (live('media').some(m => m.workoutId === w.id) ? `<div class="dex"><div class="n">Videos & photos</div>${hub.mediaThumbsHtml(m => m.workoutId === w.id)}</div>` : '');
@@ -57,16 +57,16 @@ export function renderProgress(){
   }
   const keep = names.includes(sel.value) ? sel.value : names[0];
   sel.innerHTML = names.map(n => `<option ${n === keep ? 'selected' : ''}>${esc(n)}</option>`).join('');
-  const name = keep, bw = isBW(name), pts = exerciseSeries(name), u = hub.U();
+  const name = keep, bw = modeOf(name), timed = bw === 'timed', pts = exerciseSeries(name), u = hub.U();
   const allowed = bw ? ['reps', 'vol'] : ['e1rm', 'top', 'vol', 'reps'];
   if (!allowed.includes(pMetric)) pMetric = allowed[0];
-  const mLabel = m => m === 'vol' && bw ? 'Total reps' : METRICS[m];
+  const mLabel = m => timed ? (m === 'vol' ? 'Total time' : 'Longest hold') : m === 'vol' && bw ? 'Total reps' : METRICS[m];
   $('#pMetric').innerHTML = allowed.map(m => `<button data-m="${m}" class="${m === pMetric ? 'on' : ''}" type="button">${mLabel(m)}</button>`).join('');
   const val = p => pMetric === 'vol' && bw ? p.tot : p[pMetric];
-  const unit = (pMetric === 'reps' || (pMetric === 'vol' && bw)) ? 'reps' : u;
+  const unit = timed ? 'sec' : (pMetric === 'reps' || (pMetric === 'vol' && bw)) ? 'reps' : u;
   const best = Math.max(...pts.map(p => bw ? p.reps : p.e1rm)), first = pts[0], lastP = pts[pts.length - 1];
   const delta = bw ? lastP.reps - first.reps : lastP.e1rm - first.e1rm;
-  $('#pTiles').innerHTML = [[bw ? best : fmtN(Math.round(best)), bw ? 'Best reps' : `Best est. 1RM (${u})`], [pts.length, 'Sessions'],
+  $('#pTiles').innerHTML = [[bw ? best : fmtN(Math.round(best)), timed ? 'Longest hold (sec)' : bw ? 'Best reps' : `Best est. 1RM (${u})`], [pts.length, 'Sessions'],
     [(delta >= 0 ? '+' : '') + fmtN(Math.round(delta)), `Since ${fmtShort(first.date)}`]]
     .map(([v, k]) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
   $('#pTitle').textContent = `${name}: ${mLabel(pMetric)} per session (${unit})`;
@@ -77,7 +77,7 @@ export function renderProgress(){
   for (const w of live('workouts')){ const ex = (w.exercises || []).find(e => e.name === name); if (!ex) continue;
     for (const s of doneSets(ex)){ const x = r1(hub.conv(s.w, w.unit)); const cur = byReps.get(s.r); if (!cur || x > cur.w || (x === cur.w && w.date < cur.date)) byReps.set(s.r, {w: x, date: w.date}); } }
   const rows = [...byReps.entries()].sort((a, b) => a[0] - b[0]).filter(([r]) => r <= 20);
-  $('#pPRs').innerHTML = bw ? `<p class="muted" style="margin:0">Best set: <b class="mono" style="color:var(--text)">${best} reps</b></p>` : rows.length ?
+  $('#pPRs').innerHTML = bw ? `<p class="muted" style="margin:0">Best set: <b class="mono" style="color:var(--text)">${best} ${timed ? 'sec' : 'reps'}</b></p>` : rows.length ?
     `<table class="tbl"><thead><tr><th>Reps</th><th class="num">Heaviest (${u})</th><th class="num">Est. 1RM</th><th class="num">Date</th></tr></thead><tbody>` +
     rows.map(([r, x]) => `<tr><td class="mono">${r}</td><td class="num">${fmtN(x.w)}</td><td class="num">${fmtN(Math.round(e1rm(x.w, r)))}</td><td class="num">${fmtShort(x.date)}</td></tr>`).join('') + '</tbody></table>' : '';
   const hasVids = live('media').some(m => m.kind === 'form' && m.exercise === name);
@@ -143,7 +143,7 @@ export function renderPlans(){
   const plans = live('plans').sort((a, b) => a.name.localeCompare(b.name));
   $('#plansList').innerHTML = plans.length ? plans.map(p => `
     <div class="item"><button class="grow" data-editplan="${p.id}" type="button"><div class="t">${esc(p.name)}</div>
-      <div class="s">${esc((p.exercises || []).map(e => `${e.name} ${e.sets?.length || 0}×${e.sets?.[0]?.r || '?'}`).join(' · ') || 'No exercises yet')}</div></button>
+      <div class="s">${esc((p.exercises || []).map(e => e.name).join(' · ') || 'No exercises yet')}</div></button>
       <button class="primary sm" data-startplan="${p.id}" type="button">Start</button></div>`).join('')
     : `<div class="empty">No plans yet. A plan is a workout you repeat, like “Push day” or “Legs A”, with target sets and reps.</div>`;
 }
@@ -157,14 +157,15 @@ $('#newPlanBtn').addEventListener('click', () => { pe = {id: uid(), name: '', ex
 function renderPlanEditor(){
   $('#peName').value = pe.name;
   $('#peDelete').hidden = !!pe.isNew;
-  const u = hub.U();
+  const u = hub.U(), ssl = supersetLabels(pe.exercises);
   $('#peList').innerHTML = pe.exercises.map((ex, ei) => {
-    const bw = isBW(ex.name);
-    return `<div class="ex" data-ei="${ei}"><div class="ex-head"><div class="ex-name">${esc(ex.name)}</div><div class="ex-menu">
+    const bw = modeOf(ex.name), cue = exByName(ex.name)?.notes;
+    return `<div class="ex ${ssl[ei] ? 'in-ss' : ''} ${ex.ss && ei < pe.exercises.length - 1 ? 'ss-link' : ''}" data-ei="${ei}">${ssl[ei] && ssl[ei] !== ssl[ei - 1] ? `<div class="ss-badge">Superset ${ssl[ei]}</div>` : ''}<div class="ex-head"><div style="min-width:0"><div class="ex-name">${esc(ex.name)}</div>${cue ? `<div class="ex-cue">${esc(cue)}</div>` : ''}</div><div class="ex-menu">
       <button class="icon" data-act="up" type="button" aria-label="Move up" ${ei ? '' : 'disabled'}>↑</button>
       <button class="icon" data-act="down" type="button" aria-label="Move down" ${ei < pe.exercises.length - 1 ? '' : 'disabled'}>↓</button>
+      <button class="icon ${ex.ss ? 'on' : ''}" data-act="ss" type="button" aria-label="Superset with the next exercise" aria-pressed="${!!ex.ss}" title="Superset with next" ${ei < pe.exercises.length - 1 ? '' : 'disabled'}>⛓</button>
       <button class="icon" data-act="rmex" type="button" aria-label="Remove ${esc(ex.name)}">✕</button></div></div>
-      <table class="sets"><thead><tr><th>Set</th><th>Target ${bw ? '+' + u : u}</th><th>Target reps</th></tr></thead><tbody>
+      <table class="sets"><thead><tr><th>Set</th><th>Target ${bw ? '+' + u : u}</th><th>Target ${bw === 'timed' ? 'sec' : 'reps'}</th></tr></thead><tbody>
       ${ex.sets.map((s, si) => `<tr data-si="${si}"><td>${si + 1}</td>
         <td><input data-f="w" inputmode="decimal" value="${esc(s.w)}" placeholder="last time" aria-label="Set ${si + 1} target weight"></td>
         <td><input data-f="r" inputmode="numeric" value="${esc(s.r)}" placeholder="—" aria-label="Set ${si + 1} target reps"></td></tr>`).join('')}
@@ -184,6 +185,7 @@ $('#peList').addEventListener('click', e => {
   if (a === 'addset'){ const p = ex.sets[ex.sets.length - 1]; ex.sets.push({w: p?.w || '', r: p?.r || ''}); }
   else if (a === 'rmset') ex.sets.pop();
   else if (a === 'rmex') pe.exercises.splice(ei, 1);
+  else if (a === 'ss') ex.ss = !ex.ss;
   else if (a === 'up' && ei > 0) [pe.exercises[ei - 1], pe.exercises[ei]] = [pe.exercises[ei], pe.exercises[ei - 1]];
   else if (a === 'down' && ei < pe.exercises.length - 1) [pe.exercises[ei + 1], pe.exercises[ei]] = [pe.exercises[ei], pe.exercises[ei + 1]];
   peDirty = true; renderPlanEditor();
@@ -211,7 +213,7 @@ export function renderExercises(){
   let html = '';
   for (const g of [...GROUPS, ...Object.keys(groups).filter(g => !GROUPS.includes(g))]) if (groups[g])
     html += `<div class="month">${esc(g)}</div><div class="list">` + groups[g].map(e => `<button class="item" data-ex="${e.id}" type="button"><div>
-      <div class="t">${esc(e.name)}${e.bw ? ' <span class="tag">BW</span>' : ''}</div>
+      <div class="t">${esc(e.name)}${e.timed ? ' <span class="tag">TIMED</span>' : e.bw ? ' <span class="tag">BW</span>' : ''}</div>
       <div class="s">${used.get(e.name) ? `Logged ${used.get(e.name)}×` : 'Not logged yet'}${e.notes ? ' · ' + esc(e.notes) : ''}</div></div><span class="go">Edit</span></button>`).join('') + '</div>';
   $('#exLib').innerHTML = html || '<div class="empty">No match.</div>';
 }
@@ -221,7 +223,7 @@ $('#exNew').addEventListener('click', () => openExEdit(null));
 function openExEdit(id){
   exEditId = id; const x = id ? get('exercises', id) : {name: '', group: 'Other', bw: false, notes: ''};
   $('#xeTitle').textContent = id ? 'Edit exercise' : 'New exercise';
-  $('#xeName').value = x.name; $('#xeBW').checked = !!x.bw; $('#xeNotes').value = x.notes || '';
+  $('#xeName').value = x.name; $('#xeBW').checked = !!x.bw; $('#xeTimed').checked = !!x.timed; $('#xeNotes').value = x.notes || '';
   $('#xeGroup').innerHTML = [...new Set([...GROUPS, x.group || 'Other'])].map(g => `<option ${g === (x.group || 'Other') ? 'selected' : ''}>${esc(g)}</option>`).join('');
   $('#xeDelete').hidden = !id;
   $('#exEdit').showModal(); if (!id) setTimeout(() => $('#xeName').focus(), 50);
@@ -238,7 +240,7 @@ $('#xeSave').addEventListener('click', () => {
     if (n && !confirm(`Rename “${old.name}” to “${name}” in ${n} past workout${n === 1 ? '' : 's'} too?`)) return;
     renameExercise(old.name, name);
   }
-  put('exercises', {...(old || {id: uid()}), name, group: $('#xeGroup').value, bw: $('#xeBW').checked, notes: $('#xeNotes').value.trim()});
+  put('exercises', {...(old || {id: uid()}), name, group: $('#xeGroup').value, bw: $('#xeBW').checked || $('#xeTimed').checked, timed: $('#xeTimed').checked, notes: $('#xeNotes').value.trim()});
   $('#exEdit').close(); toast('Saved');
 });
 $('#xeDelete').addEventListener('click', () => {

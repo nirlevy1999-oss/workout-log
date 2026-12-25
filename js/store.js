@@ -113,6 +113,9 @@ export const workoutsSorted = () => live('workouts').sort((a, b) => b.date.local
 export const exercisesSorted = () => live('exercises').sort((a, b) => a.name.localeCompare(b.name));
 export const exByName = name => live('exercises').find(e => e.name === name);
 export const isBW = name => !!exByName(name)?.bw;
+export const isTimed = name => !!exByName(name)?.timed;
+/* 'timed' (seconds), true (bodyweight: weight is extra), or false (normal weight × reps). */
+export const modeOf = name => { const e = exByName(name); return e?.timed ? 'timed' : !!e?.bw; };
 
 /* Rename an exercise everywhere it is used (past workouts, plans, media). */
 export function renameExercise(oldName, newName){

@@ -5,8 +5,11 @@ import { db, live, get, put, del, setSettings, setTabs, TAB_TYPES } from './stor
 import * as drive from './drive.js';
 import { hub } from './hub.js';
 
+import { applyStarters } from './starters.js';
+
 const redirect = drive.handleRedirect();
 store.load();
+const seeded = applyStarters();
 // An expired Drive token is renewed with a quick hop to Google and back, before anything renders.
 const leaving = drive.maybeSilentRefresh();
 
@@ -233,6 +236,7 @@ if (!leaving){
   currentTabId = (saved && db.tabs.list.some(t => t.id === saved)) ? saved : visibleTabs()[0].id;
   if (redirect?.ok){ currentTabId = db.tabs.list.find(t => t.type === 'settings').id; toast('Google Drive connected ✓'); }
   else if (redirect?.error && redirect.error !== 'interaction_required') toast('Google Drive: ' + redirect.error, 4000);
+  if (seeded && !redirect) toast('Added your Push and Pull plans 💪', 4000);
   showTab(currentTabId);
   train.resumeGap();
   syncNow();

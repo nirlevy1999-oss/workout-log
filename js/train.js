@@ -1,7 +1,7 @@
 // Train tab: start screen, the live workout, exercise picker, between-sets timer and stopwatch.
 import { $, esc, uid, num, todayStr, parseDay, fmtDay, fmtShort, r1, mmss, mmssCs, toast, beep, vibrate } from './util.js';
-import { db, live, put, workoutsSorted, exercisesSorted, isBW, exByName, GROUPS } from './store.js';
-import { doneSets, workoutSetCount, weekStart, setLabel, lastFor, findPRs } from './stats.js';
+import { db, live, put, workoutsSorted, exercisesSorted, modeOf, exByName, GROUPS } from './store.js';
+import { doneSets, workoutSetCount, weekStart, setLabel, lastFor, findPRs, supersetLabels } from './stats.js';
 import { hub } from './hub.js';
 
 const DRAFT_KEY = 'wl_draft_v1';
@@ -46,7 +46,7 @@ function entryFor(spec){
   else if (spec.sets?.length) sets = spec.sets.map((_, i) => ({w: last?.sets[i]?.w ? String(last.sets[i].w) : '', r: last?.sets[i] ? String(last.sets[i].r) : '', done: false}));
   else if (last) sets = last.sets.map(s => ({w: s.w ? String(s.w) : '', r: String(s.r), done: false}));
   else sets = [{w: '', r: '', done: false}];
-  return {name: spec.name, sets};
+  return {name: spec.name, sets, ...(spec.ss ? {ss: true} : {})};
 }
 export function guardDraft(){ return !draft || confirm('You have a workout in progress. Replace it?'); }
 export function startFrom(name, exercises){
@@ -74,24 +74,26 @@ function renderSession(){
   $('#sName').value = draft.name; $('#sDate').value = draft.date; $('#sNotes').value = draft.notes || '';
   $('#finishBtn').textContent = draft.editing ? 'Save changes' : 'Finish & save';
   tickClock();
-  const u = hub.U();
+  const u = hub.U(), ssl = supersetLabels(draft.exercises);
   $('#exList').innerHTML = draft.exercises.map((ex, ei) => {
-    const bw = isBW(ex.name), last = lastFor(ex.name, draft.id), cue = exByName(ex.name)?.notes;
+    const bw = modeOf(ex.name), last = lastFor(ex.name, draft.id), cue = exByName(ex.name)?.notes;
     const lastTxt = last ? `Last (${fmtShort(last.w.date)}): ${last.sets.map(s => setLabel(s, bw)).join(', ')}` : 'First time — nice.';
     const vids = live('media').filter(m => m.workoutId === draft.id && m.exercise === ex.name).length;
-    return `<div class="ex" data-ei="${ei}">
+    return `<div class="ex ${ssl[ei] ? 'in-ss' : ''} ${ex.ss && ei < draft.exercises.length - 1 ? 'ss-link' : ''}" data-ei="${ei}">
+      ${ssl[ei] && ssl[ei] !== ssl[ei - 1] ? `<div class="ss-badge">Superset ${ssl[ei]}</div>` : ''}
       <div class="ex-head"><div style="min-width:0"><div class="ex-name">${esc(ex.name)}</div><div class="ex-last">${esc(lastTxt)}</div>
         ${cue ? `<div class="ex-cue">${esc(cue)}</div>` : ''}</div>
         <div class="ex-menu">
           <button class="icon" data-act="video" type="button" aria-label="Record form video for ${esc(ex.name)}" title="Form video">🎥${vids ? `<sup>${vids}</sup>` : ''}</button>
           <button class="icon" data-act="up" type="button" aria-label="Move ${esc(ex.name)} up" ${ei ? '' : 'disabled'}>↑</button>
           <button class="icon" data-act="down" type="button" aria-label="Move ${esc(ex.name)} down" ${ei < draft.exercises.length - 1 ? '' : 'disabled'}>↓</button>
+          <button class="icon ${ex.ss ? 'on' : ''}" data-act="ss" type="button" aria-label="Superset ${esc(ex.name)} with the next exercise" aria-pressed="${!!ex.ss}" title="Superset with next" ${ei < draft.exercises.length - 1 ? '' : 'disabled'}>⛓</button>
           <button class="icon" data-act="rmex" type="button" aria-label="Remove ${esc(ex.name)}">✕</button></div></div>
-      <table class="sets"><thead><tr><th>Set</th><th>Prev</th><th>${bw ? '+' + u : u}</th><th>Reps</th><th>Done</th></tr></thead><tbody>
+      <table class="sets"><thead><tr><th>Set</th><th>Prev</th><th>${bw ? '+' + u : u}</th><th>${bw === 'timed' ? 'Sec' : 'Reps'}</th><th>Done</th></tr></thead><tbody>
       ${ex.sets.map((s, si) => `<tr class="${s.done ? 'done' : ''}" data-si="${si}">
         <td>${si + 1}</td><td class="prev">${last?.sets[si] ? esc(setLabel(last.sets[si], bw)) : '—'}</td>
         <td><input data-f="w" inputmode="decimal" value="${esc(s.w)}" placeholder="${bw ? '0' : '—'}" aria-label="Set ${si + 1} weight"></td>
-        <td><input data-f="r" inputmode="numeric" value="${esc(s.r)}" placeholder="—" aria-label="Set ${si + 1} reps"></td>
+        <td><input data-f="r" inputmode="numeric" value="${esc(s.r)}" placeholder="—" aria-label="Set ${si + 1} ${bw === 'timed' ? 'seconds' : 'reps'}"></td>
         <td><button class="chk ${s.done ? 'on' : ''}" data-act="done" type="button" aria-pressed="${s.done}" aria-label="Set ${si + 1} done">✓</button></td></tr>`).join('')}
       </tbody></table>
       <div class="set-btns"><button class="addset" data-act="addset" type="button">+ Set</button>
@@ -114,7 +116,7 @@ $('#exList').addEventListener('click', e => {
   const ei = +b.closest('[data-ei]').dataset.ei, ex = draft.exercises[ei], act = b.dataset.act;
   if (act === 'done'){
     const si = +b.closest('[data-si]').dataset.si, s = ex.sets[si];
-    if (!s.done && !num(s.r)){ toast('Enter reps first'); b.closest('tr').querySelector('[data-f=r]').focus(); return; }
+    if (!s.done && !num(s.r)){ toast(bw === 'timed' ? 'Enter seconds first' : 'Enter reps first'); b.closest('tr').querySelector('[data-f=r]').focus(); return; }
     s.done = !s.done;
     if (s.done){ startGap(); vibrate(15); }
   } else if (act === 'addset'){ const p = ex.sets[ex.sets.length - 1]; ex.sets.push({w: p?.w || '', r: p?.r || '', done: false}); }
@@ -122,6 +124,7 @@ $('#exList').addEventListener('click', e => {
   else if (act === 'rmex'){ if (ex.sets.some(s => s.done) && !confirm(`Remove ${ex.name} and its sets?`)) return; draft.exercises.splice(ei, 1); }
   else if (act === 'up' && ei > 0) [draft.exercises[ei - 1], draft.exercises[ei]] = [draft.exercises[ei], draft.exercises[ei - 1]];
   else if (act === 'down' && ei < draft.exercises.length - 1) [draft.exercises[ei + 1], draft.exercises[ei]] = [draft.exercises[ei], draft.exercises[ei + 1]];
+  else if (act === 'ss'){ ex.ss = !ex.ss; }
   else if (act === 'video'){ hub.captureMedia({kind: 'form', type: 'video', exercise: ex.name, workoutId: draft.id, date: draft.date}); return; }
   persistDraft(); renderSession();
 });
@@ -132,7 +135,7 @@ $('#discardBtn').addEventListener('click', () => {
 });
 
 function cleanExercises(onlyDone){
-  return draft.exercises.map(ex => ({name: ex.name,
+  return draft.exercises.map(ex => ({name: ex.name, ...(ex.ss ? {ss: true} : {}),
     sets: ex.sets.filter(s => num(s.r) > 0 && (!onlyDone || s.done)).map(s => ({w: r1(num(s.w)), r: Math.round(num(s.r))}))
   })).filter(ex => ex.sets.length);
 }
@@ -144,7 +147,7 @@ $('#finishBtn').addEventListener('click', () => {
     if (!confirm('No sets are ticked ✓. Save every set that has reps filled in?')) return;
     onlyDone = false;
   } else if (draft.exercises.some(ex => ex.sets.some(s => !s.done && num(s.r) > 0))){
-    onlyDone = !confirm('Some filled-in sets aren’t ticked ✓.\n\nOK = save them too\nCancel = save only ticked sets');
+    onlyDone = confirm('Some sets aren’t ticked ✓ (not done).\n\nOK = save only the ticked sets\nCancel = save the unticked ones too');
   }
   const prev = live('workouts').find(w => w.id === draft.id);
   const rec = {id: draft.id, name: draft.name.trim() || 'Workout', date: draft.date || todayStr(), unit: hub.U(), notes: (draft.notes || '').trim(),
@@ -162,7 +165,7 @@ $('#saveTplBtn').addEventListener('click', () => {
   const existing = live('plans').find(t => t.name.toLowerCase() === name.trim().toLowerCase());
   if (existing && !confirm(`Replace plan “${existing.name}”?`)) return;
   put('plans', {id: existing?.id || uid(), name: name.trim(),
-    exercises: draft.exercises.map(e => ({name: e.name, sets: e.sets.map(s => ({w: s.w, r: s.r}))}))});
+    exercises: draft.exercises.map(e => ({name: e.name, ...(e.ss ? {ss: true} : {}), sets: e.sets.map(s => ({w: s.w, r: s.r}))}))});
   toast('Saved as a plan');
 });
 
