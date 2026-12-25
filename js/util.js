@@ -14,6 +14,13 @@ export const fmtN = n => (Math.round(n * 10) / 10).toLocaleString();
 export const mmss = sec => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
   return h ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${m}:${String(s).padStart(2,'0')}`; };
 export const mmssCs = ms => { const cs = Math.floor(ms / 10) % 100; return `${mmss(ms / 1000)}.${String(cs).padStart(2, '0')}`; };
+/* Convert a typed weight between lb and kg. Empty stays empty. lb rounds to 0.5, kg to 0.25. */
+export function convW(v, from, to){
+  if (v === '' || v == null || from === to) return v;
+  const n = num(v); if (!n) return v;
+  const x = from === 'kg' ? n * 2.20462 : n / 2.20462, step = to === 'kg' ? 0.25 : 0.5;
+  return String(Math.round(x / step) * step);
+}
 export const e1rm = (w, r) => (!w || !r) ? 0 : (r === 1 ? w : w * (1 + r / 30));
 export const daysBetween = (a, b) => Math.round((parseDay(b) - parseDay(a)) / 864e5);
 

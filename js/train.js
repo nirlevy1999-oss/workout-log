@@ -1,5 +1,5 @@
 // Train tab: start screen, the live workout, exercise picker, between-sets timer and stopwatch.
-import { $, esc, uid, num, todayStr, parseDay, fmtDay, fmtShort, r1, mmss, mmssCs, toast, beep, vibrate } from './util.js';
+import { $, esc, uid, num, convW, todayStr, parseDay, fmtDay, fmtShort, r1, mmss, mmssCs, toast, beep, vibrate } from './util.js';
 import { db, live, put, workoutsSorted, exercisesSorted, modeOf, exByName, GROUPS } from './store.js';
 import { doneSets, workoutSetCount, weekStart, setLabel, lastFor, findPRs, supersetLabels } from './stats.js';
 import { hub } from './hub.js';
@@ -32,15 +32,15 @@ export function renderTrain(){
 }
 $('#startPane').addEventListener('click', e => {
   const p = e.target.closest('[data-plan]'), r = e.target.closest('[data-repeat]');
-  if (p){ const plan = live('plans').find(x => x.id === p.dataset.plan); if (plan) startFrom(plan.name, plan.exercises); }
+  if (p){ const plan = live('plans').find(x => x.id === p.dataset.plan); if (plan) startFrom(plan.name, plan.exercises, plan.unit); }
   else if (r){ const w = live('workouts').find(x => x.id === r.dataset.repeat); if (w) startFrom(w.name, w.exercises.map(e => ({name: e.name}))); }
 });
 $('#startEmpty').addEventListener('click', () => startFrom('', []));
 
 /* exercises: [{name, sets?:[{w,r}]}]. Plan targets win; otherwise last time's numbers are filled in. */
-function entryFor(spec){
+function entryFor(spec, fromUnit = hub.U()){
   const last = lastFor(spec.name, draft?.id);
-  const plan = (spec.sets || []).filter(s => s && (s.w !== '' || s.r !== ''));
+  const plan = (spec.sets || []).filter(s => s && (s.w !== '' || s.r !== '')).map(s => ({...s, w: convW(s.w, fromUnit, hub.U())}));
   let sets;
   if (plan.length) sets = plan.map((s, i) => ({w: String(s.w ?? '') || (last?.sets[i]?.w ? String(last.sets[i].w) : ''), r: String(s.r ?? ''), done: false}));
   else if (spec.sets?.length) sets = spec.sets.map((_, i) => ({w: last?.sets[i]?.w ? String(last.sets[i].w) : '', r: last?.sets[i] ? String(last.sets[i].r) : '', done: false}));
@@ -48,24 +48,31 @@ function entryFor(spec){
   else sets = [{w: '', r: '', done: false}];
   return {name: spec.name, sets, ...(spec.ss ? {ss: true} : {})};
 }
+/* Unit switched: convert the weights typed into the workout in progress. */
+export function convertDraft(from, to){
+  if (!draft) return;
+  const f = draft.unit || from;
+  if (f !== to) for (const ex of draft.exercises) for (const s of ex.sets) s.w = convW(s.w, f, to);
+  draft.unit = to; persistDraft();
+}
 export function guardDraft(){ return !draft || confirm('You have a workout in progress. Replace it?'); }
-export function startFrom(name, exercises){
+export function startFrom(name, exercises, fromUnit){
   if (draft && !confirm('You have a workout in progress. Replace it?')) return;
   const h = new Date().getHours();
   draft = {id: uid(), editing: false, name: name || (h < 12 ? 'Morning workout' : h < 17 ? 'Afternoon workout' : 'Evening workout'),
-    date: todayStr(), start: Date.now(), notes: '', exercises: []};
-  draft.exercises = exercises.map(entryFor);
+    date: todayStr(), start: Date.now(), notes: '', unit: hub.U(), exercises: []};
+  draft.exercises = exercises.map(e => entryFor(e, fromUnit || 'lb'));
   persistDraft(); hub.goTab('train'); renderTrain(); window.scrollTo(0, 0);
   if (!exercises.length) openPicker(addToDraft, {title: 'Add exercise'});
 }
 export function editWorkout(w){
   if (!guardDraft()) return;
-  draft = {id: w.id, editing: true, name: w.name, date: w.date, start: null, notes: w.notes || '',
+  draft = {id: w.id, editing: true, name: w.name, date: w.date, start: null, notes: w.notes || '', unit: hub.U(),
     exercises: w.exercises.map(ex => ({name: ex.name, sets: ex.sets.map(s => ({w: s.w ? String(r1(hub.conv(s.w, w.unit))) : '', r: String(s.r), done: true}))}))};
   persistDraft(); hub.goTab('train'); renderTrain();
 }
 function addToDraft(name){
-  draft.exercises.push(entryFor({name})); persistDraft(); renderSession();
+  draft.exercises.push(entryFor({name}, hub.U())); persistDraft(); renderSession();
   setTimeout(() => document.querySelector('#exList .ex:last-child')?.scrollIntoView({behavior: 'smooth', block: 'center'}), 50);
 }
 
@@ -164,7 +171,7 @@ $('#saveTplBtn').addEventListener('click', () => {
   const name = prompt('Plan name', draft.name); if (!name) return;
   const existing = live('plans').find(t => t.name.toLowerCase() === name.trim().toLowerCase());
   if (existing && !confirm(`Replace plan “${existing.name}”?`)) return;
-  put('plans', {id: existing?.id || uid(), name: name.trim(),
+  put('plans', {id: existing?.id || uid(), name: name.trim(), unit: hub.U(),
     exercises: draft.exercises.map(e => ({name: e.name, ...(e.ss ? {ss: true} : {}), sets: e.sets.map(s => ({w: s.w, r: s.r}))}))});
   toast('Saved as a plan');
 });

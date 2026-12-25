@@ -56,7 +56,7 @@ function renderAll(){
   const t = currentTab();
   if (t){ $$('.view').forEach(v => v.hidden = v.id !== 'view-' + t.type); RENDER[t.type]?.(); }
   if (t?.type !== 'train') train.renderTrain();   // keeps the session pane state right
-  renderStatus();
+  renderStatus(); renderUnitBtn();
 }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
 // Long-press the tab bar to edit tabs.
@@ -89,7 +89,15 @@ function renderSettings(){
   if (document.activeElement !== $('#restIn')) $('#restIn').value = db.settings.rest || 90;
   renderTabEditor(); renderDriveCard();
 }
-$('#unitSeg').addEventListener('click', e => { const b = e.target.closest('[data-u]'); if (b && b.dataset.u !== hub.U()) setSettings({unit: b.dataset.u}); });
+function setUnit(u){
+  const from = hub.U(); if (u === from) return;
+  train.convertDraft(from, u); views.convertPlanEditor(from, u);
+  setSettings({unit: u});
+  toast(`Showing ${u === 'kg' ? 'kilograms' : 'pounds'}`);
+}
+function renderUnitBtn(){ const u = hub.U(); $('#unitBtn').textContent = u; $('#unitBtn').setAttribute('aria-label', `Units: ${u}. Tap to switch to ${u === 'kg' ? 'lb' : 'kg'}`); }
+$('#unitBtn').addEventListener('click', () => setUnit(hub.U() === 'kg' ? 'lb' : 'kg'));
+$('#unitSeg').addEventListener('click', e => { const b = e.target.closest('[data-u]'); if (b) setUnit(b.dataset.u); });
 $('#restIn').addEventListener('change', e => { const v = Math.round(num(e.target.value)); setSettings({rest: v >= 10 && v <= 900 ? v : 90}); toast('Target updated'); });
 $('#openLib').addEventListener('click', () => { currentTabId = (db.tabs.list.find(t => t.type === 'exercises') || {}).id; showTab(currentTabId); });
 

@@ -1,6 +1,6 @@
 // One-time starter content, added the first time the app opens after it ships.
 // Fixed ids so two devices syncing through Drive never end up with duplicates.
-import { db, put, setSettings } from './store.js';
+import { db, put, setSettings, renameExercise } from './store.js';
 
 const S = (n, w, r) => Array.from({length: n}, () => ({w: w === '' ? '' : String(w), r: r === '' ? '' : String(r)}));
 
@@ -43,7 +43,33 @@ const PLANS = [
   ]},
 ];
 
+/* v2 (user corrections): the static hold is a front lever, 'advanced row' is an advanced front lever pull,
+   and Push uses incline dumbbell press. */
+function applyV2(){
+  const done = db.settings.seeded || [];
+  if (done.includes('pushpull-v2')) return false;
+  const now = Date.now();
+  const fix = (id, oldName, patch) => {
+    const e = db.exercises.find(x => x.id === id && !x.deleted);
+    if (!e || db.exercises.some(x => !x.deleted && x.name === patch.name && x.id !== id)) return;
+    if (e.name !== oldName) return;   // already renamed by you: leave it
+    renameExercise(oldName, patch.name);
+    Object.assign(e, patch, {updatedAt: now});
+  };
+  fix('x-static-hold-advanced', 'Static Hold (advanced)', {name: 'Front Lever (advanced)', notes: ''});
+  fix('x-advanced-row', 'Advanced Row', {name: 'Advanced Front Lever Pull', notes: ''});
+  const push = db.plans.find(p => p.id === 'p-push' && !p.deleted);
+  if (push){ push.exercises.forEach(e => { if (e.name === 'Incline Bench Press') e.name = 'Incline Dumbbell Press'; }); push.updatedAt = now; }
+  setSettings({seeded: [...done, 'pushpull-v2']});
+  return true;
+}
+
 export function applyStarters(){
+  const first = applyV1();
+  applyV2();
+  return first;
+}
+function applyV1(){
   const done = db.settings.seeded || [];
   if (done.includes('pushpull-v1')) return false;
   const now = Date.now();

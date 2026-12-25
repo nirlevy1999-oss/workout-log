@@ -1,5 +1,5 @@
 // History, Progress, Plans (builder) and Exercises (library editor) tabs.
-import { $, esc, uid, fmtDay, fmtShort, parseDay, r1, fmtN, e1rm, toast } from './util.js';
+import { $, esc, uid, convW, fmtDay, fmtShort, parseDay, r1, fmtN, e1rm, toast } from './util.js';
 import { db, live, get, put, del, workoutsSorted, exercisesSorted, modeOf, exByName, renameExercise, save, GROUPS } from './store.js';
 import { doneSets, workoutSetCount, workoutVolume, setLabel, findPRs, exerciseSeries, supersetLabels } from './stats.js';
 import { startFrom, editWorkout, openPicker } from './train.js';
@@ -149,11 +149,18 @@ export function renderPlans(){
 }
 $('#plansList').addEventListener('click', e => {
   const ed = e.target.closest('[data-editplan]'), st = e.target.closest('[data-startplan]');
-  if (st){ const p = get('plans', st.dataset.startplan); if (p) startFrom(p.name, p.exercises); }
-  else if (ed){ const p = get('plans', ed.dataset.editplan); if (p){ pe = structuredClone(p); peDirty = false; renderPlans(); window.scrollTo(0, 0); } }
+  if (st){ const p = get('plans', st.dataset.startplan); if (p) startFrom(p.name, p.exercises, p.unit); }
+  else if (ed){ const p = get('plans', ed.dataset.editplan); if (p){ pe = structuredClone(p); convertPlanEditor(p.unit || 'lb', hub.U()); peDirty = false; renderPlans(); window.scrollTo(0, 0); } }
 });
-$('#newPlanBtn').addEventListener('click', () => { pe = {id: uid(), name: '', exercises: [], isNew: true}; peDirty = true; renderPlans(); setTimeout(() => $('#peName').focus(), 50); });
+$('#newPlanBtn').addEventListener('click', () => { pe = {id: uid(), name: '', exercises: [], unit: hub.U(), isNew: true}; peDirty = true; renderPlans(); setTimeout(() => $('#peName').focus(), 50); });
 
+/* Show plan targets in the current unit (plans remember the unit they were written in). */
+export function convertPlanEditor(from, to){
+  if (!pe) return;
+  const f = pe.unit || from;
+  if (f !== to) for (const ex of pe.exercises) for (const s of ex.sets) s.w = convW(s.w, f, to);
+  pe.unit = to;
+}
 function renderPlanEditor(){
   $('#peName').value = pe.name;
   $('#peDelete').hidden = !!pe.isNew;
@@ -195,11 +202,11 @@ $('#peAdd').addEventListener('click', () => openPicker(name => {
 }, {title: 'Add to plan'}));
 function savePlan(){
   if (!pe.name.trim()){ toast('Give the plan a name'); $('#peName').focus(); return false; }
-  const {isNew, ...rec} = pe; rec.name = rec.name.trim();
+  const {isNew, ...rec} = pe; rec.name = rec.name.trim(); rec.unit = hub.U();
   put('plans', rec); pe = {...rec}; peDirty = false; return true;
 }
 $('#peSave').addEventListener('click', () => { if (savePlan()){ toast('Plan saved'); pe = null; renderPlans(); } });
-$('#peStart').addEventListener('click', () => { if (!pe.exercises.length){ toast('Add exercises first'); return; } if (savePlan()){ const p = pe; pe = null; renderPlans(); startFrom(p.name, p.exercises); } });
+$('#peStart').addEventListener('click', () => { if (!pe.exercises.length){ toast('Add exercises first'); return; } if (savePlan()){ const p = pe; pe = null; renderPlans(); startFrom(p.name, p.exercises, p.unit); } });
 $('#peBack').addEventListener('click', () => { if (peDirty && !confirm('Leave without saving your changes?')) return; pe = null; renderPlans(); });
 $('#peDelete').addEventListener('click', () => { if (!confirm(`Delete plan “${pe.name}”? Past workouts stay.`)) return; del('plans', pe.id); pe = null; renderPlans(); toast('Plan deleted'); });
 
