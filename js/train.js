@@ -96,7 +96,7 @@ function renderSession(){
           <button class="icon" data-act="down" type="button" aria-label="Move ${esc(ex.name)} down" ${ei < draft.exercises.length - 1 ? '' : 'disabled'}>↓</button>
           <button class="icon ${ex.ss ? 'on' : ''}" data-act="ss" type="button" aria-label="Superset ${esc(ex.name)} with the next exercise" aria-pressed="${!!ex.ss}" title="Superset with next" ${ei < draft.exercises.length - 1 ? '' : 'disabled'}>⛓</button>
           <button class="icon" data-act="rmex" type="button" aria-label="Remove ${esc(ex.name)}">✕</button></div></div>
-      <table class="sets"><thead><tr><th>Set</th><th>Prev</th><th>${bw ? '+' + u : u}</th><th>${bw === 'timed' ? 'Sec' : 'Reps'}</th><th>Done</th></tr></thead><tbody>
+      <table class="sets"><thead><tr><th>Set</th><th class="prev">Prev</th><th>${bw ? '+' + u : u}</th><th>${bw === 'timed' ? 'Sec' : 'Reps'}</th><th>Done</th></tr></thead><tbody>
       ${ex.sets.map((s, si) => `<tr class="${s.done ? 'done' : ''}" data-si="${si}">
         <td>${si + 1}</td><td class="prev">${last?.sets[si] ? esc(setLabel(last.sets[si], bw)) : '—'}</td>
         <td><input data-f="w" inputmode="decimal" value="${esc(s.w)}" placeholder="${bw ? '0' : '—'}" aria-label="Set ${si + 1} weight"></td>
