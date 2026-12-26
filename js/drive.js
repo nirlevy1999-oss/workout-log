@@ -1,7 +1,7 @@
 // Google Drive storage. Uses the drive.file permission: the app can only see files it created itself,
 // nothing else in your Drive. Sign-in is a redirect to Google and back (works in a Home Screen app).
 // Access tokens last 1 hour; when one runs out the app does a quick silent redirect for a new one.
-import { GOOGLE_CLIENT_ID } from '../config.js';
+import { GOOGLE_CLIENT_ID } from '../config.js?v=2';
 
 const KEY = 'wl_drive';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
@@ -15,7 +15,7 @@ try{ st = JSON.parse(localStorage.getItem(KEY) || '{}'); }catch(e){ st = {}; }
 const persist = () => localStorage.setItem(KEY, JSON.stringify(st));
 export const isConnected = () => !!st.connected;
 export const hasToken = () => !!st.token && st.exp > Date.now() + 60_000;
-const redirectUri = () => location.origin + location.pathname;
+const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, ''); // must match the URI registered in Google Cloud
 
 /* Call on page load: picks up the token Google sends back in the URL. */
 export function handleRedirect(){
